@@ -77,6 +77,10 @@ def unpack(zip_path,folder,version):
     with ZipFile(zip_path) as archive:
         members=archive.infolist()
         if len(members)>1500:raise RuntimeError('Too many source files')
+        if sum(m.file_size for m in members)>100*1024*1024:
+            raise RuntimeError('Expanded release exceeds size limit')
+        if len({m.filename for m in members}) != len(members):
+            raise RuntimeError('Duplicate ZIP members')
         for m in members:
             p=Path(m.filename)
             if p.is_absolute() or '..' in p.parts or not p.parts or m.file_size>5*1024*1024:

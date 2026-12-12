@@ -38,6 +38,7 @@ import netsec_manual_refresh as NMR  # NetSec AI reliability v3.2
 import netsec_proxy_auth as NPA  # Verified Nginx netsecadmin login
 import netsec_jimmy_api as JAPI
 import netsec_patchmon_intel as PMI
+from netsec_cache import SnapshotCache
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 with open(os.environ.get('STATUS_CONFIG', os.path.join(DIR, 'config.json')), encoding='utf8') as f:
@@ -54,9 +55,7 @@ MAX_API_BYTES = 1_000_000
 # Standard nginx combined format (not a host-specific access_log format).
 LOG_RE = re.compile(r'^(?P<ip>\S+) \S+ \S+ \[(?P<when>[^]]+)\] "(?P<request>[^"]*)" (?P<status>\d{3}) (?P<bytes>\S+) "[^"]*" "[^"]*"')
 PROBE_RE = re.compile(r'(?:/\.env(?:[./?]|$)|/\.git(?:/|$)|/wp-login\.php|/wp-admin(?:/|$)|/phpmyadmin|/cgi-bin/|/\.aws/|/server-status|/actuator(?:/|$)|/vendor/phpunit|/etc/passwd|/boaform|/HNAP1|/\.ssh/|/config\.php|/xmlrpc\.php|/autodiscover/|/\.DS_Store|/api/.*debug)', re.I)
-DATA_LOCK = threading.Lock()
-CACHE = {'at': 0.0, 'value': None}
-CACHE_SECONDS = 25
+CACHE = SnapshotCache(ttl=25, max_age=90)
 CENTROIDS = {}
 try:
     with open(os.path.join(DIR, 'countries.json'), encoding='utf8') as f:
@@ -71,16 +70,20 @@ def _iso(value):
 
 def _tail_lines(path, max_lines):
     """Read uncompressed active log from its end, bounded by both bytes and lines."""
-    buf = bytearray()
+    chunks = []
+    total = count = 0
     with open(path, 'rb') as f:
         f.seek(0, os.SEEK_END)
         pos = f.tell()
-        while pos > 0 and buf.count(b'\n') <= max_lines and len(buf) < 30_000_000:
-            n = min(65536, pos)
+        while pos > 0 and count <= max_lines and total < 30_000_000:
+            n = min(65536, pos, 30_000_000 - total)
             pos -= n
             f.seek(pos)
-            buf[:0] = f.read(n)
-    return buf.decode('utf8', 'replace').splitlines()[-max_lines:]
+            chunk = f.read(n)
+            chunks.append(chunk)
+            total += len(chunk)
+            count += chunk.count(b'\n')
+    return b''.join(reversed(chunks)).decode('utf8', 'replace').splitlines()[-max_lines:]
 
 
 def _lines(path):
@@ -373,22 +376,20 @@ def installed_version():
     return 'unknown'
 
 
+def _build_snapshots():
+    return {'all': _make_snapshot('all'), 'unknown': _make_snapshot('unknown')}
+
+
 def snapshot(scope='unknown'):
     if scope not in ('unknown','all'):
         scope='unknown'
-    with DATA_LOCK:
-        if CACHE['value'] is None or time.monotonic()-CACHE['at'] >= CACHE_SECONDS:
-            # All and unknown are separate read-only views of the SAME log sources.
-            # The scoped aggregates are recomputed every 25 seconds; raw logs unchanged.
-            all_data=_make_snapshot('all')
-            unknown_data=_make_snapshot('unknown')
-            CACHE.update(value={'all':all_data,'unknown':unknown_data},at=time.monotonic())
-        both=CACHE['value']
-        focused=dict(both[scope])
-        focused['intel']=NI.public_metadata(scope,both['all'],both['unknown'])
-        focused['enforcement']=NI.read_enforcement()
-        focused['scope_note']='Traffic/chart/map/log views obey scope. CrowdSec alerts and service checks remain global security signals.'
-        return focused
+    both, cache_info = CACHE.get(_build_snapshots)
+    focused=dict(both[scope])
+    focused['cache']=cache_info
+    focused['intel']=NI.public_metadata(scope,both['all'],both['unknown'])
+    focused['enforcement']=NI.read_enforcement()
+    focused['scope_note']='Traffic/chart/map/log views obey scope. CrowdSec alerts and service checks remain global security signals.'
+    return focused
 
 
 def NSH_send(handler, status, payload):
@@ -402,9 +403,56 @@ def NSH_send(handler, status, payload):
     handler.wfile.write(body)
 
 
+class BoundedHTTPServer(ThreadingHTTPServer):
+    """Limit concurrent request threads; leave the reverse proxy as ingress."""
+    request_queue_size = 64
+
+    def __init__(self, *args, **kwargs):
+        self._slots = threading.BoundedSemaphore(32)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self._slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
+
+
 class Handler(BaseHTTPRequestHandler):
+    def setup(self):
+        self.request.settimeout(15)
+        super().setup()
+
+    def _local_status_reader(self):
+        # Existing local AI collector connects to the configured bind address.
+        # Only actual same-host socket peers are allowed, never forwarded headers.
+        try:
+            peer = ipaddress.ip_address(self.client_address[0])
+            local = ipaddress.ip_address(self.connection.getsockname()[0])
+            return peer.is_loopback or peer == local
+        except (ValueError, OSError):
+            return False
+
     def do_GET(self):
+        if len(self.path) > 8192:
+            return self.send_error(414)
         path = self.path.split('?', 1)[0]
+        if path == '/healthz':
+            return NSH_send(self,200,{'ok':True})
+        if path in ('/api/status','/api/connections','/api/source-hub',
+                    '/api/defense/recent','/api/ai/refresh-state'):
+            if not (path == '/api/status' and self._local_status_reader()):
+                if not NPA.require(self,write=False): return
         if path in ('/api/jimmy/workspace','/api/push/status'):
             return JAPI.get(self,path)
         if path == '/api/integrations/patchmon':
@@ -536,8 +584,7 @@ class Handler(BaseHTTPRequestHandler):
             ip=body.get('ip'); status=body.get('status')
             label=body.get('label',''); note=body.get('note','')
             result=NI.set_label(ip,status,label,note)
-            with DATA_LOCK:
-                CACHE.update(value=None,at=0)
+            CACHE.invalidate()
             result_body=json.dumps({'ok':True,'ip':NI.canonical_ip(ip),'metadata':result}).encode('utf8')
             self.send_response(200)
         except (ValueError,TypeError,UnicodeError,OSError) as e:
@@ -552,11 +599,13 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(result_body)
 
     def log_message(self, fmt, *args):
-        print('netsec', self.address_string(), fmt % args, flush=True)
+        # Strip terminal/control characters from attacker-controlled HTTP log text.
+        message = re.sub(r'[\x00-\x1f\x7f-\x9f]', '?', fmt % args)
+        print('netsec', self.address_string(), message, flush=True)
 
 
 if __name__ == '__main__':
     print(f'NetSec dashboard on {HOST}:{PORT}', flush=True)
-    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
+    BoundedHTTPServer((HOST, PORT), Handler).serve_forever()
 
 # X-NetSec-Admin-Token v3.2 build precondition
