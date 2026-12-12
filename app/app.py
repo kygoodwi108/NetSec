@@ -57,6 +57,9 @@ PROBE_RE = re.compile(r'(?:/\.env(?:[./?]|$)|/\.git(?:/|$)|/wp-login\.php|/wp-ad
 DATA_LOCK = threading.Lock()
 CACHE = {'at': 0.0, 'value': None}
 CACHE_SECONDS = 25
+REFRESH_LOCK = threading.Lock()
+CACHE_MAX_AGE = 60
+CACHE_GENERATION = 0
 CENTROIDS = {}
 try:
     with open(os.path.join(DIR, 'countries.json'), encoding='utf8') as f:
@@ -377,18 +380,38 @@ def snapshot(scope='unknown'):
     if scope not in ('unknown','all'):
         scope='unknown'
     with DATA_LOCK:
-        if CACHE['value'] is None or time.monotonic()-CACHE['at'] >= CACHE_SECONDS:
-            # All and unknown are separate read-only views of the SAME log sources.
-            # The scoped aggregates are recomputed every 25 seconds; raw logs unchanged.
-            all_data=_make_snapshot('all')
-            unknown_data=_make_snapshot('unknown')
-            CACHE.update(value={'all':all_data,'unknown':unknown_data},at=time.monotonic())
-        both=CACHE['value']
-        focused=dict(both[scope])
-        focused['intel']=NI.public_metadata(scope,both['all'],both['unknown'])
-        focused['enforcement']=NI.read_enforcement()
-        focused['scope_note']='Traffic/chart/map/log views obey scope. CrowdSec alerts and service checks remain global security signals.'
-        return focused
+        both = CACHE['value']
+        age = time.monotonic() - CACHE['at']
+    if both is None or age >= CACHE_SECONDS:
+        acquired = REFRESH_LOCK.acquire(blocking=both is None or age >= CACHE_MAX_AGE)
+        if acquired:
+            try:
+                while True:
+                    with DATA_LOCK:
+                        both = CACHE['value']
+                        generation = CACHE_GENERATION
+                        fresh = both is not None and time.monotonic() - CACHE['at'] < CACHE_SECONDS
+                    if fresh:
+                        break
+                    candidate = {'all': _make_snapshot('all'), 'unknown': _make_snapshot('unknown')}
+                    with DATA_LOCK:
+                        if generation == CACHE_GENERATION:
+                            CACHE.update(value=candidate, at=time.monotonic())
+                            both = candidate
+                            break
+            finally:
+                REFRESH_LOCK.release()
+    with DATA_LOCK:
+        both = CACHE['value']
+        if both is None:
+            raise RuntimeError('Snapshot invalidated; retry')
+        age = time.monotonic() - CACHE['at']
+    focused = dict(both[scope])
+    focused['cache'] = {'age_seconds': round(age, 1), 'stale': age >= CACHE_SECONDS}
+    focused['intel'] = NI.public_metadata(scope,both['all'],both['unknown'])
+    focused['enforcement'] = NI.read_enforcement()
+    focused['scope_note'] = 'Traffic/chart/map/log views obey scope. CrowdSec alerts and service checks remain global security signals.'
+    return focused
 
 
 def NSH_send(handler, status, payload):
@@ -418,6 +441,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/ban/job':
             return NB.result(self)
         if path == '/api/defense/recent':
+            if not NPA.require(self,write=False): return
             try:
                 out={'ok':True,'denials':NCHK.recent_bouncer_blocks(),
                      'decisions':(NI.read_enforcement().get('decisions') or [])[:75]}
@@ -426,6 +450,7 @@ class Handler(BaseHTTPRequestHandler):
                 NB._send(self,503,{'ok':False,'error':'Enforcement evidence not available'})
             return
         if path == '/api/source-hub':
+            if not NPA.require(self,write=False): return
             try:
                 query=parse_qs(self.path.partition('?')[2])
                 data=NSH.inventory(_files,_lines,_parse,_country,query)
@@ -458,6 +483,7 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError,ValueError):
                 return NSH_send(self,503,{'ok':False,'error':'Source labels unavailable'})
         if path == '/api/connections':
+            if not NPA.require(self,write=False): return
             try:
                 params=parse_qs(self.path.partition('?')[2])
                 window=params.get('window',['24h'])[0]
@@ -476,6 +502,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(500)
             mime='application/json; charset=utf-8'
         elif path == '/api/status':
+            if not NPA.require(self,write=False): return
             try:
                 scope = parse_qs(self.path.partition('?')[2]).get('scope',['unknown'])[0]
                 b = json.dumps(snapshot(scope), ensure_ascii=False).encode('utf8')
@@ -518,6 +545,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b)
 
     def do_POST(self):
+        global CACHE_GENERATION
         path=self.path.partition('?')[0]
         if path.startswith('/api/jimmy/') or path.startswith('/api/push/'):
             return JAPI.post(self,path)
@@ -537,6 +565,7 @@ class Handler(BaseHTTPRequestHandler):
             label=body.get('label',''); note=body.get('note','')
             result=NI.set_label(ip,status,label,note)
             with DATA_LOCK:
+                CACHE_GENERATION += 1
                 CACHE.update(value=None,at=0)
             result_body=json.dumps({'ok':True,'ip':NI.canonical_ip(ip),'metadata':result}).encode('utf8')
             self.send_response(200)
