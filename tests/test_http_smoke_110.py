@@ -38,7 +38,10 @@ class HttpSmoke(unittest.TestCase):
                 with urlopen(base+'/api/status',timeout=10) as r:
                     body=json.load(r)
                     self.assertEqual(body['service_monitor']['state'],'not_configured')
-                for path in ('/api/jimmy/workspace','/api/push/status'):
+                    self.assertEqual(body['cache']['state'],'fresh')
+                with urlopen(base+'/healthz',timeout=5) as r:
+                    self.assertEqual(json.load(r),{'ok':True})
+                for path in ('/api/jimmy/workspace','/api/push/status','/api/connections','/api/source-hub','/api/defense/recent','/api/ai/refresh-state'):
                     with self.assertRaises(HTTPError) as exc:urlopen(base+path,timeout=5)
                     self.assertEqual(exc.exception.code,403)
                 req=Request(base+'/api/jimmy/feedback',method='POST',data=b'{}',headers={
