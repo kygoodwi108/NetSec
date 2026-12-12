@@ -23,6 +23,28 @@ ADVISORIES=(
   'source':'https://nginx.org/en/security_advisories.html','impact':'HTTP/3 use-after-free'},
  {'id':'CVE-2026-113425','component':'nginx','feature':'mail','published':'2026-11-18',
   'source':'https://nginx.org/en/security_advisories.html','impact':'Mail proxy security issue'},
+ {'id':'CVE-2026-118899','component':'nginx','feature':'tls13','published':'2026-11-18',
+  'source':'https://nginx.org/en/security_advisories.html','impact':'TLS request-body processing denial of service'},
+ {'id':'CVE-2026-120993','component':'nginx','feature':'proxy_protocol','published':'2026-11-18',
+  'source':'https://nginx.org/en/security_advisories.html','impact':'PROXY protocol processing denial of service'},
+ {'id':'CVE-2026-125283','component':'nginx','feature':'alias_try_files','published':'2026-11-18',
+  'source':'https://nginx.org/en/security_advisories.html','impact':'Alias and try_files memory safety'},
+ {'id':'CVE-2026-120967','component':'nginx','feature':'stream_mtls','published':'2026-11-18',
+  'source':'https://nginx.org/en/security_advisories.html','impact':'Stream certificate validation bypass'},
+ {'id':'CVE-2026-123640','component':'nginx','feature':'stream_ssl_preread','published':'2026-11-18',
+  'source':'https://nginx.org/en/security_advisories.html','impact':'Stream preread validation'},
+ {'id':'CVE-2026-137663','component':'nginx','feature':'http','published':'2026-12-09',
+  'source':'https://nginx.org/en/security_advisories.html','impact':'Request-body discard memory safety'},
+ {'id':'CVE-2026-141128','component':'nginx','feature':'tls13','published':'2026-12-09',
+  'source':'https://nginx.org/en/security_advisories.html','impact':'TLS keepalive denial of service'},
+ {'id':'CVE-2026-141132','component':'nginx','feature':'underscores_in_headers','published':'2026-12-09',
+  'source':'https://nginx.org/en/security_advisories.html','impact':'Header processing memory safety'},
+ {'id':'CVE-2026-141133','component':'nginx','feature':'document_root','published':'2026-12-09',
+  'source':'https://nginx.org/en/security_advisories.html','impact':'Document-root memory disclosure'},
+ {'id':'CVE-2026-141135','component':'nginx','feature':'http3','published':'2026-12-09',
+  'source':'https://nginx.org/en/security_advisories.html','impact':'HTTP/3 OCSP memory safety'},
+ {'id':'CVE-2026-141138','component':'nginx','feature':'mp4','published':'2026-12-09',
+  'source':'https://nginx.org/en/security_advisories.html','impact':'MP4 module memory safety'},
 )
 
 def inventory():
@@ -53,20 +75,20 @@ def inventory():
 def advisory_watch(inv):
     components=[x for x in inv.get('components',[]) if x.get('name')=='nginx']
     if not components:
-        return {'state':'inventory_needed','items':[],'catalogue_updated':'2026-11-21',
+        return {'state':'inventory_needed','items':[],'catalogue_updated':'2026-12-12',
                 'limitation':'Nginx advisories exist, but the installed package revision and feature configuration have not been established'}
     comp=components[0];out=[]
     for cve in ADVISORIES:
         enabled=comp.get('features',{}).get(cve['feature'])
         # No upstream version-only vulnerability claims. Backported fixes are common.
         if enabled is False:state='feature_disabled'
-        elif comp.get('vendor_patch_status')=='confirmed_patched':state='operator_reported_patched'
+        elif comp.get('vendor_patch_status')=='confirmed_patched' and cve['published']<'2026-12-09':state='operator_reported_patched'
         else:state='needs_vendor_verification'
         out.append({'id':cve['id'],'state':state,'feature':cve['feature'],
                     'feature_enabled':enabled,'source':cve['source'],
                     'impact':cve['impact']})
     return {'state':'review' if any(x['state']=='needs_vendor_verification' for x in out) else 'operator_assessed',
-            'catalogue_updated':'2026-11-21','items':out,
+            'catalogue_updated':'2026-12-12','items':out,
             'limitation':'Dated watchlist only; verify Debian/NGINX patch status and feature applicability with vendor advisories'}
 
 def geography(countries):
