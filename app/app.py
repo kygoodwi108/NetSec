@@ -403,6 +403,31 @@ def NSH_send(handler, status, payload):
     handler.wfile.write(body)
 
 
+class BoundedHTTPServer(ThreadingHTTPServer):
+    """Limit concurrent request threads; leave the reverse proxy as ingress."""
+    request_queue_size = 64
+
+    def __init__(self, *args, **kwargs):
+        self._slots = threading.BoundedSemaphore(32)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self._slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
+
+
 class Handler(BaseHTTPRequestHandler):
     def setup(self):
         self.request.settimeout(15)
@@ -581,6 +606,6 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     print(f'NetSec dashboard on {HOST}:{PORT}', flush=True)
-    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
+    BoundedHTTPServer((HOST, PORT), Handler).serve_forever()
 
 # X-NetSec-Admin-Token v3.2 build precondition
