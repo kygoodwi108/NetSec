@@ -49,6 +49,14 @@ def build(evidence,history,telemetry=None):
         add('http-error-rate','Elevated HTTP 5xx responses','medium',
             str(errors)+' HTTP 5xx responses across '+str(requests)+' observed requests (rolling 24h). Attribute to specific services before assuming an incident.',
             'low' if not backend else 'medium','availability')
+    fw=telemetry.get('firewall_intelligence') or {}
+    if fw.get('state') in ('ready','partial'):
+        if _n(fw.get('repeated_ssh_source_count')):
+            add('ssh-repeated-failures','Repeated SSH authentication failures','medium',str(fw['repeated_ssh_source_count'])+' source(s) had five or more failures in the last 15 minutes. Check authorized access and accepted authentication separately.','medium','authentication')
+        if _n(fw.get('scan_candidate_count')):
+            add('firewall-port-scans','Scan-like blocked destination ports','low',str(fw['scan_candidate_count'])+' source/destination/protocol group(s) contacted eight or more blocked ports in 15 minutes; routine scanning is possible, not intrusion.','medium','firewall')
+    if fw.get('state') in ('partial','stale','unavailable'):
+        add('firewall-coverage','Host firewall evidence coverage limited','medium','The host journal export is '+fw['state']+'; do not interpret absent observations as zero activity.','high','visibility')
     intelligence=telemetry.get('security_intelligence') or {}
     advisory=intelligence.get('advisories') or {}
     review_cves=[x.get('id','') for x in (advisory.get('items') or [])

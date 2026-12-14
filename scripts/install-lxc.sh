@@ -7,7 +7,7 @@ MODE=${1:-}
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 [[ -r "$HERE/VERSION" && -r "$HERE/app/app.py" ]] || { echo 'Release directory incomplete' >&2; exit 2; }
 RELEASE_VERSION=$(tr -d '\r\n' < "$HERE/VERSION")
-[[ "$RELEASE_VERSION" =~ ^1\.4\.[0-9]+$ ]] || { echo "Unsupported NetSec release version: $RELEASE_VERSION" >&2; exit 2; }
+[[ "$RELEASE_VERSION" =~ ^1\.(4|5)\.[0-9]+$ ]] || { echo "Unsupported NetSec release version: $RELEASE_VERSION" >&2; exit 2; }
 APP=/opt/server-status
 STATE=/var/lib/server-status
 EXISTING=0

@@ -31,6 +31,7 @@ SYSTEM=(
     'observations (0-2 short factual strings), recommended_actions (0-2 short reversible '
     'investigations), confidence (low|medium|high). No markdown, preamble, or extra keys. '
     'Observed CrowdSec denial events prove blocking, not compromise. '
+    'UFW blocks are sampled logged packets, not compromise; accepted SSH authentication may be legitimate. Missing or stale host data does not establish safety. '
     'Nginx CrowdSec timer API errors are distinct from real backend upstream errors. '
     'HTTP 5xx total alone does not establish server downtime, attack success, or compromise. '
     '404/401 for sensitive paths is not exposure. No speculative CVEs or compromise. '
@@ -94,6 +95,7 @@ def evidence(telemetry, verification, status):
         'generated_at':str(v.get('generated_at') or telemetry.get('generated_at') or '')[:40],
         'nginx_diagnostics_state':nginx_state,
         'security_intelligence':telemetry.get('security_intelligence') or {},
+        'firewall_intelligence':telemetry.get('firewall_intelligence') or {},
         'sampled_backend_errors':backend_count,
         'sampled_crowdsec_timer_errors':timer_count,
         'recent_backend_errors':recent_backend,
@@ -112,7 +114,7 @@ def evidence(telemetry, verification, status):
                           'up':number(counts.get('up')) if health_fresh else 0,
                           'down':number(counts.get('down')) if health_fresh else 0,
                           'unknown':number(counts.get('unknown')) if health_fresh else 0},
-        'scope':'bounded Nginx log tails, CrowdSec observations and configured HTTPS checks only',
+        'scope':'bounded Nginx log tails, CrowdSec observations, configured HTTPS checks and optional sampled UFW/SSH evidence',
     }
 
 
@@ -228,6 +230,10 @@ def calibrate(reply, e):
         bouncer.get('state')=='unverified_or_stale' and severity in ('green','unknown')):
         severity='amber'
         reasons.insert(0,'Registered CrowdSec bouncer has no verified recent LAPI pull; actual enforcement remains untested')
+    fw=e.get('firewall_intelligence') or {}
+    if fw.get('state') in ('ready','partial') and number(fw.get('repeated_ssh_source_count')):
+        if severity=='green':severity='amber'
+        reasons.append('Repeated SSH authentication failures require review; not evidence of unauthorized access')
     blocked=e['observed_denials_sample']
     if blocked:
         protected=str(blocked)+' observed CrowdSec denial events indicate blocking, not compromise'
