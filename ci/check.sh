@@ -2,3 +2,6 @@
 set -euo pipefail
 python3 -m unittest discover -s tests -v
 python3 -m compileall -q app
+
+bash -n scripts/setup-host-firewall.sh
+python3 -m py_compile scripts/netsec-host-firewall-collect.py

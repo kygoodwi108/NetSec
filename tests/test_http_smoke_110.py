@@ -33,12 +33,12 @@ class HttpSmoke(unittest.TestCase):
                         break
                     except OSError:time.sleep(.07)
                 else:self.fail('Server did not become ready')
-                for path in ('/','/sw.js','/jimmy-ui.js','/offline.html','/icon-192.png','/icon-512.png'):
+                for path in ('/','/sw.js','/jimmy-ui.js','/netsec-firewall-hub.js','/offline.html','/icon-192.png','/icon-512.png'):
                     with urlopen(base+path,timeout=5) as r:self.assertEqual(r.status,200,path)
                 with urlopen(base+'/api/status',timeout=10) as r:
                     body=json.load(r)
                     self.assertEqual(body['service_monitor']['state'],'not_configured')
-                for path in ('/api/jimmy/workspace','/api/push/status'):
+                for path in ('/api/jimmy/workspace','/api/push/status','/api/integrations/firewall'):
                     with self.assertRaises(HTTPError) as exc:urlopen(base+path,timeout=5)
                     self.assertEqual(exc.exception.code,403)
                 req=Request(base+'/api/jimmy/feedback',method='POST',data=b'{}',headers={

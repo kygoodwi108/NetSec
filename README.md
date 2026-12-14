@@ -1,6 +1,10 @@
-# NetSec v1.4.4 — Proxmox security dashboard and Jimmy analyst
+# NetSec v1.5.0 — Proxmox security dashboard and Jimmy analyst
 
 **Release source; back up existing installations before deploying and confirm CI and release checks.** Source includes the NetSec 3.8.5-derived security dashboard, generic server monitoring, evidence-calibrated local/cloud AI, optional independent CrowdSec engine and host bouncer, and a mobile-ready Jimmy analyst workspace.
+
+## v1.5.0 Firewall Intelligence
+
+Optional Proxmox host journal collector for UFW blocks and SSH authentication, destination-port analysis, scan-like and repeated-failure heuristics, bounded source correlation, and Jimmy evidence. No automatic host changes. See [Firewall Intelligence](docs/FIREWALL_INTELLIGENCE.md) for opt-in setup, limits and verification.
 
 ## v1.4.4 PatchMon Command Hub
 
