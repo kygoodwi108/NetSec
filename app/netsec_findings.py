@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Evidence-derived dynamic NetSec findings, not model-invented security claims."""
 import math
+import netsec_host_security as HS
 
 def _n(value):
     try:return max(0,int(value))
@@ -106,4 +107,6 @@ def build(evidence,history,telemetry=None):
             add('traffic-change','Material change in rolling traffic','medium',
                 'Current 24h request count ('+str(requests)+') is '+direction+' than a previous overlapping rolling-24h snapshot ('+str(old)+'). Check whether this reflects normal scheduled traffic.',
                 'low','traffic')
-    return findings[:8]
+    host_findings=HS.review(telemetry.get('host_security') or {})
+    # Retain high-priority existing findings, then recent host evidence, then lower priority.
+    return ([f for f in findings if f['priority']=='high']+host_findings+[f for f in findings if f['priority']!='high'])[:8]

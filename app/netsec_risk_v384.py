@@ -7,6 +7,7 @@ CrowdSec API calls, or model-controlled tool invocations.
 import json
 import os
 import re
+import netsec_host_security as HS
 import re
 import sys
 from urllib.error import HTTPError
@@ -96,6 +97,7 @@ def evidence(telemetry, verification, status):
         'nginx_diagnostics_state':nginx_state,
         'security_intelligence':telemetry.get('security_intelligence') or {},
         'firewall_intelligence':telemetry.get('firewall_intelligence') or {},
+        'host_security':telemetry.get('host_security') or {},
         'sampled_backend_errors':backend_count,
         'sampled_crowdsec_timer_errors':timer_count,
         'recent_backend_errors':recent_backend,
@@ -122,7 +124,7 @@ def compact_context(e):
     return {'observations':e,'rules':[
         'Blocked attacks are not proof of compromise',
         'CrowdSec timer errors and backend upstream errors are independent',
-        'No evidence of unauthorized access is present in this telemetry']}
+        'Authentication success or sudo use may be authorized; no host event alone establishes compromise']}
 
 
 def _model_content(response):
@@ -162,7 +164,9 @@ def analyze_model(telemetry, verification, status, model, base, key, http_json,
                  ('Summarize these counts in one JSON object only: '+json.dumps({
                    'backend':e['sampled_backend_errors'], 'timer':e['sampled_crowdsec_timer_errors'],
                    'denials':e['observed_denials_sample'], 'http_5xx':e['http_5xx_aggregate'],
-                   'sensitive':e['sensitive_paths'], 'health':e['service_health']},separators=(',',':')))}
+                   'sensitive':e['sensitive_paths'], 'health':e['service_health'],
+                   'host_recent':(e.get('host_security') or {}).get('recent_counts',{}),
+                   'host_coverage':(e.get('host_security') or {}).get('state','not_configured')},separators=(',',':')))}
             ]}
         finish='none';size=0
         try:
@@ -234,6 +238,10 @@ def calibrate(reply, e):
     if fw.get('state') in ('ready','partial') and number(fw.get('repeated_ssh_source_count')):
         if severity=='green':severity='amber'
         reasons.append('Repeated SSH authentication failures require review; not evidence of unauthorized access')
+    host_review=HS.review(e.get('host_security') or {})
+    if host_review and severity in ('green','unknown'):
+        severity='amber'
+        reasons.insert(0,host_review[0]['title']+' in recent host log sample; review required')
     blocked=e['observed_denials_sample']
     if blocked:
         protected=str(blocked)+' observed CrowdSec denial events indicate blocking, not compromise'

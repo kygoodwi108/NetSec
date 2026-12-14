@@ -1,6 +1,10 @@
-# NetSec v1.5.0 — Proxmox security dashboard and Jimmy analyst
+# NetSec v1.5.1 — Proxmox security dashboard and Jimmy analyst
 
 **Release source; back up existing installations before deploying and confirm CI and release checks.** Source includes the NetSec 3.8.5-derived security dashboard, generic server monitoring, evidence-calibrated local/cloud AI, optional independent CrowdSec engine and host bouncer, and a mobile-ready Jimmy analyst workspace.
+
+## v1.5.1 Host Security log coverage
+
+Adds Proxmox management logins and tasks, native firewall and proxy denials, Linux privilege and audit records, kernel/storage events, host security-service and NetSec LXC service errors. Authenticated Command Hub coverage and event explorer, plus Jimmy context. Re-run host collector setup after the app upgrade. See [coverage, installation and explicit exclusions](docs/HOST_LOG_COVERAGE.md).
 
 ## v1.5.0 Firewall Intelligence
 

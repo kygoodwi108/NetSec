@@ -10,6 +10,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import netsec_firewall as FW
+# Imported in main: old parser unit tests import this script directly.
 
 def read_stream(stream, now):
     filters = ['_TRANSPORT=kernel'] if stream == 'ufw' else [
@@ -65,6 +66,17 @@ def main():
             '/etc/netsec-firewall/latest.json')
         pct('exec', ctid, '--', 'rm', '-f', '/etc/netsec-firewall/.incoming.json')
     print('Exported sanitized journal sample; UFW=', streams['ufw'], 'SSH=', streams['ssh'])
+    import netsec_host_security_collect as HC
+    extra=HC.collect(ctid)
+    with tempfile.TemporaryDirectory(prefix='netsec-host-security-',dir='/run') as tmp:
+        file=Path(tmp)/'host-security.json'
+        file.write_bytes(extra);file.chmod(0o600)
+        pct('push',ctid,str(file),'/etc/netsec-firewall/.host-incoming.json','--perms','0600')
+        pct('exec',ctid,'--','install','-o','root','-g','statusdash','-m','0640',
+            '/etc/netsec-firewall/.host-incoming.json','/etc/netsec-firewall/.host-ready.json')
+        pct('exec',ctid,'--','mv','-f','/etc/netsec-firewall/.host-ready.json','/etc/netsec-firewall/host-security.json')
+        pct('exec',ctid,'--','rm','-f','/etc/netsec-firewall/.host-incoming.json')
+    print('Exported expanded host security sample:',json.loads(extra)['streams'])
 
 if __name__ == '__main__':
     main()
