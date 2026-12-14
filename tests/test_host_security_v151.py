@@ -32,6 +32,11 @@ class HostSecurity(unittest.TestCase):
         self.assertEqual((r['kind'],r['port']),('pve_firewall_drop',8006))
         r=H.parse_file('192.0.2.1 - root@pam [14/Dec/2026:20:33:05 +0000] "POST /secret?token=secret HTTP/1.1" 401 50','pve_proxy')
         self.assertEqual(r['kind'],'pve_http_denied');self.assertNotIn('secret',json.dumps(r))
+        r=H.parse_file('192.0.2.1 - root@pam [14/12/2026:20:33:05 +0000] "PUT /api2/json/nodes/pve/config?token=secret HTTP/1.1" 200 50','pve_proxy')
+        self.assertEqual((r['kind'],r['detail']),('pve_api_write','PUT'))
+        self.assertNotIn('secret',json.dumps(r))
+        self.assertEqual(H.parse_file('2026-12-14 20:33:05 upgrade openssh-server:amd64 1 2','packages')['kind'],'package_upgraded')
+        self.assertEqual(self.record('Suppressed 300 messages from unit','logging')['kind'],'log_loss_warning')
         self.assertEqual(H.parse_file('type=USER_AUTH msg=audit(1797270000.123:15): addr=192.0.2.1 res=failed','audit')['kind'],'audit_auth_failed')
     def test_partial_stale_review(self):
         with tempfile.TemporaryDirectory() as td:

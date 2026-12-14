@@ -18,16 +18,18 @@ JOURNAL={
  'kernel':(['_TRANSPORT=kernel'],r'(?i)apparmor=|avc:|oom.kill|out of memory|i/o error|blk_update_request|ext4-fs error|xfs.*error|btrfs.*error|corrupt|checksum error|faulted|nvme.*(?:timeout|reset)|ata\d.*(?:failed command|uncorrectable)|kernel panic|soft lockup|hard lockup|hardware error|machine check exception|general protection fault|kernel bug|nvrm: xid'),
  'services':([arg for unit in sorted(HS.UNITS) if not unit.startswith('netsec-') or unit=='netsec-host-firewall' for arg in ('-u',unit+'.service')],
              r'(?i)error|fail|fatal|critical|panic|denied|timeout|unable|cannot|unavailable|exited'),
+ 'logging':(['_PID=1','+','_SYSTEMD_UNIT=systemd-journald.service','+','_TRANSPORT=kernel'],
+            r'(?i)suppressed \d+ messages|dropped \d+ messages|audit_lost=|audit backlog limit exceeded|missed \d+ kernel messages|journal.*corrupt|startup finished in |shutting down'),
  'netsec_lxc':([arg for unit in sorted(HS.UNITS) if unit=='server-status' or unit.startswith('netsec-') for arg in ('-u',unit+'.service')],
                r'(?i)error|fail|fatal|critical|panic|denied|timeout|unable|cannot|unavailable|exited'),
 }
-FILES={'pve_firewall':'/var/log/pve-firewall.log','pve_proxy':'/var/log/pveproxy/access.log','audit':'/var/log/audit/audit.log'}
+FILES={'pve_firewall':'/var/log/pve-firewall.log','pve_proxy':'/var/log/pveproxy/access.log','audit':'/var/log/audit/audit.log','packages':'/var/log/dpkg.log'}
 TAIL_BYTES=2_000_000
 
 def journal(stream,now,ctid):
     filters,grep=JOURNAL[stream]
     cmd=['journalctl','--no-pager','--quiet','--output=json',
-         '--output-fields=MESSAGE,__REALTIME_TIMESTAMP,_COMM,_SYSTEMD_UNIT,UNIT,PRIORITY',
+         '--output-fields=MESSAGE,__REALTIME_TIMESTAMP,_COMM,_SYSTEMD_UNIT,UNIT,PRIORITY,_PID',
          '--since=@'+str(now-86400),'--until=@'+str(now),'-n',str(HS.LIMIT+1),'--grep='+grep]+filters
     if stream=='netsec_lxc':cmd=['/usr/sbin/pct','exec',ctid,'--']+cmd
     try:

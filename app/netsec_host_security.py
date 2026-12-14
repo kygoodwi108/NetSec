@@ -14,13 +14,15 @@ STALE=240
 CLASSES={
  'pve_auth_failed':'pve_management','pve_auth_accepted':'pve_management',
  'pve_task_started':'pve_management','pve_task_failed':'pve_management','pve_task_finished':'pve_management',
- 'pve_http_denied':'pve_proxy','pve_http_error':'pve_proxy',
+ 'pve_http_denied':'pve_proxy','pve_http_error':'pve_proxy','pve_api_write':'pve_proxy','pve_ticket_issued':'pve_proxy',
  'pve_firewall_drop':'pve_firewall','pve_firewall_reject':'pve_firewall',
  'sudo_used':'privilege','sudo_denied':'privilege','account_change':'privilege','local_auth_failed':'privilege',
  'apparmor_denied':'kernel','oom_kill':'kernel','storage_error':'kernel','kernel_fault':'kernel',
  'audit_denied':'audit','audit_auth_failed':'audit','audit_config_change':'audit',
  'security_service_error':'services','management_service_error':'services','backup_service_error':'services',
  'netsec_service_error':'netsec_lxc',
+ 'package_installed':'packages','package_removed':'packages','package_upgraded':'packages',
+ 'log_loss_warning':'logging','host_startup':'logging','host_shutdown':'logging',
 }
 STREAMS=tuple(dict.fromkeys(CLASSES.values()))
 TASKS={'qmstart','qmstop','qmshutdown','qmdestroy','qmcreate','qmigrate','qmclone','qmconfig',
@@ -55,7 +57,7 @@ def port(value):
 
 def event(kind,when,source=None,destination=None,dport=None,detail=None):
     return {'kind':kind,'time':when,'ip':ip(source),'destination':ip(destination),
-            'port':port(dport),'detail':detail if detail in TASKS|UNITS|{'TCP','UDP','ICMP','ICMPV6','other'} else None}
+            'port':port(dport),'detail':detail if detail in TASKS|UNITS|{'TCP','UDP','ICMP','ICMPV6','other','POST','PUT','DELETE','PATCH'} else None}
 
 def task_type(message):
     m=re.search(r'\bUPID:[^:\s]+:[0-9A-Fa-f]+:[0-9A-Fa-f]+:[0-9A-Fa-f]+:([a-zA-Z0-9_-]+):',message)
@@ -102,6 +104,11 @@ def journal_event(record,stream):
             return event('storage_error',when)
         if re.search(r'\b(?:kernel panic|soft lockup|hard lockup|hardware error|machine check exception|general protection fault|kernel bug)\b|nvrm: xid',lower):
             return event('kernel_fault',when)
+    elif stream=='logging':
+        if re.search(r'\b(?:suppressed \d+ messages|dropped \d+ messages|audit_lost=\d+|audit backlog limit exceeded|missed \d+ kernel messages|journal.*corrupt)\b',lower):
+            return event('log_loss_warning',when)
+        if record.get('_PID')=='1' and re.search(r'^startup finished in ',lower):return event('host_startup',when)
+        if record.get('_PID')=='1' and re.search(r'^shutting down\b',lower):return event('host_shutdown',when)
     elif stream in ('services','netsec_lxc'):
         # systemd messages use UNIT, while daemon errors use _SYSTEMD_UNIT.
         service=str(record.get('UNIT','')).removesuffix('.service') or unit
@@ -125,13 +132,27 @@ def parse_file(line,stream):
         fields=dict(re.findall(r'\b(SRC|DST|DPT|PROTO)=([^\s]+)',m[3]))
         return event('pve_firewall_'+m[2].lower(),when,fields.get('SRC'),fields.get('DST'),fields.get('DPT'),fields.get('PROTO'))
     if stream=='pve_proxy':
-        m=re.match(r'^(\S+)\s+\S+\s+\S+\s+\[([^]]+)\]\s+"[^"]*"\s+(\d{3})\b',line)
+        m=re.match(r'^(\S+)\s+\S+\s+\S+\s+\[([^]]+)\]\s+"([A-Z]+)\s+(\S+)\s+[^"]*"\s+(\d{3})\b',line)
         if not m:return None
-        try:when=int(dt.datetime.strptime(m[2],'%d/%b/%Y:%H:%M:%S %z').timestamp())
-        except ValueError:return None
-        code=int(m[3])
+        when=None
+        for fmt in ('%d/%b/%Y:%H:%M:%S %z','%d/%m/%Y:%H:%M:%S %z'):
+            try:when=int(dt.datetime.strptime(m[2],fmt).timestamp());break
+            except ValueError:pass
+        if when is None:return None
+        code=int(m[5])
         if code in (401,403):return event('pve_http_denied',when,m[1])
         if code>=500:return event('pve_http_error',when,m[1])
+        if 200<=code<300 and m[3]=='POST' and re.fullmatch(r'/api2/(?:json|extjs)/access/ticket(?:\?[^\s]*)?',m[4]):
+            return event('pve_ticket_issued',when,m[1])
+        if 200<=code<300 and m[3] in ('POST','PUT','DELETE','PATCH') and m[4].startswith('/api2/'):
+            return event('pve_api_write',when,m[1],detail=m[3])
+    if stream=='packages':
+        m=re.match(r'^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (install|upgrade|remove|purge)\s+',line)
+        if not m:return None
+        # dpkg.log uses host-local wall time; collector runs on that host.
+        try:when=int(dt.datetime.strptime(m[1],'%Y-%m-%d %H:%M:%S').timestamp())
+        except ValueError:return None
+        return event({'install':'package_installed','upgrade':'package_upgraded','remove':'package_removed','purge':'package_removed'}[m[2]],when)
     if stream=='audit':
         m=re.match(r'^(?:node=\S+\s+)?type=([A-Z_]+)\s+msg=audit\((\d+)(?:\.\d+)?:\d+\):',line)
         if not m:return None
@@ -204,7 +225,8 @@ def review(data):
       ('host-privilege','Privilege or audit denials',('sudo_denied','audit_auth_failed','local_auth_failed'),5,'authentication'),
       ('host-storage','Kernel, storage or memory warnings',('oom_kill','storage_error','kernel_fault'),1,'availability'),
       ('host-services','Security or management service errors',('security_service_error','management_service_error','backup_service_error','netsec_service_error'),1,'availability'),
-      ('host-tasks','Non-OK Proxmox task endings',('pve_task_failed',),1,'infrastructure')]
+      ('host-tasks','Non-OK Proxmox task endings',('pve_task_failed',),1,'infrastructure'),
+      ('host-logging','Possible log loss or suppression',('log_loss_warning',),1,'visibility')]
     return [{'id':key,'title':title,'priority':'medium','summary':str(n)+' logged event(s) in the last 15 minutes; review host context. This does not establish compromise or ongoing failure.',
              'confidence':'medium','category':category,'lifecycle':'active','origin':'bounded verified telemetry'}
             for key,title,kinds,threshold,category in groups if (n:=sum(c.get(k) or 0 for k in kinds))>=threshold]
