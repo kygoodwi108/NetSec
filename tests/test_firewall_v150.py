@@ -1,3 +1,6 @@
+import importlib.util
+import subprocess
+from unittest.mock import patch
 import json
 import pathlib
 import sys
@@ -34,6 +37,13 @@ class FirewallTests(unittest.TestCase):
         got=F.correlate(out,{'traffic':{'top_ips':[{'ip':'192.0.2.1','requests':5}]},'crowdsec':{'alerts':[{'source_ip':'192.0.2.1'}]}})
         self.assertEqual(got['top_sources'][0]['nginx_top_sample_requests'],5)
         self.assertEqual(got['top_sources'][0]['crowdsec_alert_sample'],1)
+    def test_journal_quiet_and_error(self):
+        spec=importlib.util.spec_from_file_location('collector',pathlib.Path(__file__).resolve().parents[1]/'scripts/netsec-host-firewall-collect.py')
+        mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
+        with patch.object(mod.subprocess,'run',return_value=subprocess.CompletedProcess([],1,'','')):
+            self.assertEqual(mod.read_stream('ufw',self.now),({'ok':True,'truncated':False},[]))
+        with patch.object(mod.subprocess,'run',return_value=subprocess.CompletedProcess([],1,'','Permission denied')):
+            self.assertFalse(mod.read_stream('ssh',self.now)[0]['ok'])
     def test_coverage(self):
         with tempfile.TemporaryDirectory() as temp:
             p=pathlib.Path(temp)/'latest.json'

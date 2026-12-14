@@ -172,7 +172,8 @@ def correlate(data, status):
     """Match exact normalized IPs in bounded existing Nginx and CrowdSec lists."""
     if data.get('state') not in ('ready', 'partial'):
         return data
-    status = status or {}
+    if not isinstance(status, dict):
+        return dict(data, correlation_note='Nginx/CrowdSec correlation sample unavailable.')
     http = {ip(r.get('ip')): r.get('requests') for r in
             (status.get('traffic') or {}).get('top_ips', []) if isinstance(r, dict)}
     alerts = collections.Counter(ip(r.get('source_ip')) for r in

@@ -525,7 +525,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path=self.path.partition('?')[0]
         if path.startswith('/api/jimmy/') or path.startswith('/api/push/'):
-            return JAPI.post(self,path)
+            return JAPI.post(self,path,status_provider=lambda: snapshot('all'))
         if self.path.partition('?')[0]=='/api/ban':
             return NB.trigger(self)
         if self.path.partition('?')[0]=='/api/ai/refresh':

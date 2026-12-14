@@ -19,7 +19,11 @@ def read_stream(stream, now):
            '--output-fields=MESSAGE,__REALTIME_TIMESTAMP', '--since=@' + str(now-86400),
            '--until=@' + str(now), '-n', str(FW.LIMIT+1), '--grep=' + grep] + filters
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=45, check=True)
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=45, check=False)
+        # journalctl --grep returns 1 when no records match. Do not report a
+        # collector failure on a quiet journal; other errors remain unavailable.
+        if proc.returncode != 0 and not (proc.returncode == 1 and not proc.stdout.strip() and not proc.stderr.strip()):
+            raise ValueError('journal query failed')
         lines = proc.stdout.splitlines()
         if len(lines) > FW.LIMIT + 1:
             raise ValueError('unexpected journal volume')
