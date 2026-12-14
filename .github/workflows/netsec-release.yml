@@ -35,17 +35,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # One-time v1.5.0 publication from validated main, without requiring a
+      # One-time v1.5.1 publication from validated main, without requiring a
       # separate tag-writing client. Other versions retain the tag-only flow.
-      - name: Gate release on tag or first validated v1.5.0 main commit
+      - name: Gate release on tag or first validated v1.5.1 main commit
         id: gate
         shell: bash
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             echo 'publish=true' >> "$GITHUB_OUTPUT"
-          elif [[ "$(cat VERSION)" == 1.5.0 ]]; then
+          elif [[ "$(cat VERSION)" == 1.5.1 ]]; then
             set +e
-            git ls-remote --exit-code --tags origin refs/tags/v1.5.0 >/dev/null
+            git ls-remote --exit-code --tags origin refs/tags/v1.5.1 >/dev/null
             rc=$?
             set -e
             if [[ "$rc" == 2 ]]; then
@@ -67,7 +67,7 @@ jobs:
         run: |
           VERSION="$(cat VERSION)"
           if [[ "$GITHUB_REF" == refs/heads/main ]]; then
-            test "$VERSION" = 1.5.0
+            test "$VERSION" = 1.5.1
             gh release create "v${VERSION}" "netsec-v${VERSION}-source.zip" SHA256SUMS.txt \
               --title "NetSec v${VERSION}" --generate-notes --target "$GITHUB_SHA"
           elif gh release view "v${VERSION}" >/dev/null 2>&1; then

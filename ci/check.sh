@@ -5,3 +5,5 @@ python3 -m compileall -q app
 
 bash -n scripts/setup-host-firewall.sh
 python3 -m py_compile scripts/netsec-host-firewall-collect.py
+
+python3 -m py_compile scripts/netsec-host-security-collect.py

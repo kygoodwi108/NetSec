@@ -6,10 +6,13 @@ CTID=$1
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 command -v pct >/dev/null
 pct exec "$CTID" -- test -r /opt/server-status/netsec_firewall.py
+pct exec "$CTID" -- test -r /opt/server-status/netsec_host_security.py
 pct exec "$CTID" -- getent group statusdash >/dev/null
 LIB=/usr/local/lib/netsec-firewall
 install -d -m 0755 "$LIB"
 install -m 0644 "$HERE/app/netsec_firewall.py" "$LIB/netsec_firewall.py"
+install -m 0644 "$HERE/app/netsec_host_security.py" "$LIB/netsec_host_security.py"
+install -m 0644 "$HERE/scripts/netsec-host-security-collect.py" "$LIB/netsec_host_security_collect.py"
 install -m 0755 "$HERE/scripts/netsec-host-firewall-collect.py" "$LIB/collect.py"
 cat > /etc/systemd/system/netsec-host-firewall.service <<UNIT
 [Unit]
@@ -19,7 +22,7 @@ Type=oneshot
 UMask=0077
 Environment=PYTHONDONTWRITEBYTECODE=1
 ExecStart=/usr/bin/python3 /usr/local/lib/netsec-firewall/collect.py ${CTID}
-TimeoutStartSec=240
+TimeoutStartSec=300
 UNIT
 cat > /etc/systemd/system/netsec-host-firewall.timer <<'UNIT'
 [Unit]
