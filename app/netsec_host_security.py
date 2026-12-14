@@ -31,7 +31,7 @@ TASKS={'qmstart','qmstop','qmshutdown','qmdestroy','qmcreate','qmigrate','qmclon
 UNITS={'pvedaemon','pveproxy','pvestatd','pve-cluster','pvescheduler','pve-firewall',
        'proxmox-firewall','pvefw-logger','corosync','crowdsec','crowdsec-firewall-bouncer',
        'fail2ban','nginx','ufw','ssh','sshd','auditd','systemd-journald','smartd','smartmontools',
-       'zfs-zed','pve-ha-lrm','pve-ha-crm','proxmox-backup-proxy','proxmox-backup',
+       'zfs-zed','networking','systemd-networkd','NetworkManager','pve-ha-lrm','pve-ha-crm','proxmox-backup-proxy','proxmox-backup',
        'server-status','netsec-ai','netsec-auto-update','netsec-geoip-update','netsec-source-ai',
        'netsec-ban-worker','netsec-push','netsec-host-firewall','netsec-export-enforcement'}
 SECURITY={'pve-firewall','proxmox-firewall','pvefw-logger','crowdsec','crowdsec-firewall-bouncer',
@@ -105,7 +105,7 @@ def journal_event(record,stream):
         if re.search(r'\b(?:kernel panic|soft lockup|hard lockup|hardware error|machine check exception|general protection fault|kernel bug)\b|nvrm: xid',lower):
             return event('kernel_fault',when)
     elif stream=='logging':
-        if re.search(r'\b(?:suppressed \d+ messages|dropped \d+ messages|audit_lost=\d+|audit backlog limit exceeded|missed \d+ kernel messages|journal.*corrupt)\b',lower):
+        if re.search(r'\b(?:suppressed \d+ messages|dropped \d+ messages|audit_lost=[1-9]\d*|audit backlog limit exceeded|missed \d+ kernel messages|journal.*corrupt)\b',lower):
             return event('log_loss_warning',when)
         if record.get('_PID')=='1' and re.search(r'^startup finished in ',lower):return event('host_startup',when)
         if record.get('_PID')=='1' and re.search(r'^shutting down\b',lower):return event('host_shutdown',when)

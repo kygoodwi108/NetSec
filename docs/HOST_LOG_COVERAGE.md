@@ -17,7 +17,7 @@ SSH, audit rules, journald retention, service policy or guest privileges change.
 | Kernel journal | AppArmor denials, OOM, I/O/filesystem, hardware and GPU fault patterns |
 | /var/log/audit/audit.log | Selected AVC denials, failed auth and successful audit config changes |
 | Fixed host service units | Error/failed-state indicators for security, management, backup services |
-| NetSec LXC service journal | Error/failed-state indicators for selected dashboard/AI/update services |
+| NetSec LXC service journal | Error/failed-state indicators for selected dashboard/AI/update and CrowdSec/security services |
 | dpkg.log | Selected install/upgrade/remove actions, no package name or version exported |
 | PID 1, journald and kernel journal | Boot/shutdown markers and selected logging suppression/loss warnings |
 

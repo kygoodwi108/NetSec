@@ -37,6 +37,9 @@ class HostSecurity(unittest.TestCase):
         self.assertNotIn('secret',json.dumps(r))
         self.assertEqual(H.parse_file('2026-12-14 20:33:05 upgrade openssh-server:amd64 1 2','packages')['kind'],'package_upgraded')
         self.assertEqual(self.record('Suppressed 300 messages from unit','logging')['kind'],'log_loss_warning')
+        self.assertIsNone(self.record('audit_lost=0','logging'))
+        self.assertEqual(self.record('audit_lost=3','logging')['kind'],'log_loss_warning')
+        self.assertEqual(self.record('crowdsec error','netsec_lxc',_SYSTEMD_UNIT='crowdsec.service',PRIORITY='3')['kind'],'netsec_service_error')
         self.assertEqual(H.parse_file('type=USER_AUTH msg=audit(1797270000.123:15): addr=192.0.2.1 res=failed','audit')['kind'],'audit_auth_failed')
     def test_partial_stale_review(self):
         with tempfile.TemporaryDirectory() as td:

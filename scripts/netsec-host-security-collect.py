@@ -20,7 +20,7 @@ JOURNAL={
              r'(?i)error|fail|fatal|critical|panic|denied|timeout|unable|cannot|unavailable|exited'),
  'logging':(['_PID=1','+','_SYSTEMD_UNIT=systemd-journald.service','+','_TRANSPORT=kernel'],
             r'(?i)suppressed \d+ messages|dropped \d+ messages|audit_lost=|audit backlog limit exceeded|missed \d+ kernel messages|journal.*corrupt|startup finished in |shutting down'),
- 'netsec_lxc':([arg for unit in sorted(HS.UNITS) if unit=='server-status' or unit.startswith('netsec-') for arg in ('-u',unit+'.service')],
+ 'netsec_lxc':([arg for unit in sorted(HS.UNITS) if unit in ('server-status','crowdsec','crowdsec-firewall-bouncer','fail2ban','nginx','auditd','systemd-journald') or unit.startswith('netsec-') for arg in ('-u',unit+'.service')],
                r'(?i)error|fail|fatal|critical|panic|denied|timeout|unable|cannot|unavailable|exited'),
 }
 FILES={'pve_firewall':'/var/log/pve-firewall.log','pve_proxy':'/var/log/pveproxy/access.log','audit':'/var/log/audit/audit.log','packages':'/var/log/dpkg.log'}
