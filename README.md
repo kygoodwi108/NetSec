@@ -1,4 +1,8 @@
-# NetSec v1.5.4 — Proxmox security dashboard and Jimmy analyst
+# NetSec v1.6.0 — Proxmox security dashboard and Jimmy analyst
+
+## v1.6.0 Infrastructure Intelligence (staged)
+
+Dedicated Server Health page, read-only host inventory and bounded persistent history, separate infrastructure severity, scheduled Jimmy health review and command-centre styling. Explicit host collector setup is required; see [Server Health](docs/SERVER_HEALTH.md). No host changes are performed by the LXC updater.
 
 **Release source; back up existing installations before deploying and confirm CI and release checks.** Source includes the NetSec 3.8.5-derived security dashboard, generic server monitoring, evidence-calibrated local/cloud AI, optional independent CrowdSec engine and host bouncer, and a mobile-ready Jimmy analyst workspace.
 

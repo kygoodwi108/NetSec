@@ -73,7 +73,7 @@ if [[ -x /usr/bin/cscli ]];then
 else echo 'CrowdSec not installed; manual bans and CrowdSec export units were not enabled.'
 fi
 if [[ -r /etc/netsec-ai.env ]] && ! grep -q 'REPLACE_WITH' /etc/netsec-ai.env; then
- systemctl enable --now netsec-ai.timer netsec-source-ai.timer netsec-ai-manual.path
+ systemctl enable --now netsec-ai.timer netsec-source-ai.timer netsec-ai-manual.path netsec-health-ai.timer
 else echo 'AI NOT enabled: configure /etc/netsec-ai.env then enable netsec-ai.timer, netsec-source-ai.timer and netsec-ai-manual.path.'
 fi
 printf '\nNetSec v%s installed. Application code: %s\n' "$RELEASE_VERSION" "$APP"

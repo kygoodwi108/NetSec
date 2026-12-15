@@ -77,7 +77,7 @@
   moreMenu.id = 'netsecMobileMore';
   moreMenu.hidden = true;
   moreMenu.setAttribute('aria-label', 'Other dashboard pages');
-  for (const [key, label, icon] of [['traffic', 'Traffic analytics', '▥']]) {
+  for (const [key, label, icon] of [['health', 'Server Health', '▤'], ['traffic', 'Traffic analytics', '▥']]) {
     const item = node('button', 'mobile-more-item', `${icon}  ${label}`);
     item.type = 'button';
     item.dataset.mobileTab = key;
@@ -116,7 +116,7 @@
       if (selected) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     }
-    const inMore = current === 'traffic';
+    const inMore = current === 'traffic' || current === 'health';
     more.classList.toggle('active', inMore);
     if (inMore) more.setAttribute('aria-current', 'page');
     else more.removeAttribute('aria-current');

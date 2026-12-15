@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- NetSec v3.8.2 token header compatibility fix -->
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NetSec · Security Intelligence</title><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#102638"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="/icon-192.png">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NetSec · Security Intelligence</title><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#222824"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="/icon-192.png">
 <style>
 :root{color-scheme:dark;--bg:#09111a;--sidebar:#0e1925;--panel:#101e2c;--panel2:#132438;--edge:#263b50;--muted:#96acc0;--text:#e6f1fb;--cyan:#5bd3e7;--blue:#67aaff;--green:#4cdb9a;--amber:#f5bc60;--red:#ff7182}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{background:var(--bg);color:var(--text);font:14px/1.48 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0}
@@ -311,10 +311,10 @@ button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus
 .v13-dynamic-finding strong{display:block;color:#dff2ff;margin-bottom:6px}
 @media(max-width:700px){.jimmy-chatlog{height:58vh;min-height:260px;padding:9px}.jimmy-msg{max-width:90%;font-size:13px}#jimmyChatForm button[type=submit]{padding:10px 12px}.v13-explorer-table{min-width:570px}.v13-classify{max-width:132px}}
 .jimmy-action-item{padding:14px 0;border-top:1px solid var(--edge)}.jimmy-action-item:first-child{border-top:0}.jimmy-action-heading{display:flex;justify-content:space-between;gap:12px;align-items:center}.jimmy-action-heading strong{font-size:14px;color:#f4f9ff}.jimmy-action-priority{font-size:10px;color:var(--amber);letter-spacing:.1em}.jimmy-action-evidence,.jimmy-action-next{margin:7px 0;font-size:13px;line-height:1.5}.jimmy-action-next{color:#d5eeff}.jimmy-action-provenance{font-size:11px;color:var(--muted)}.jimmy-action-buttons{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.jimmy-action-buttons .btn{font-size:12px}
-</style><link rel="stylesheet" href="/mobile.css"></head>
-<body><div class="app"><aside class="side"><div class="brand"><div class="brandmark">⬡</div><div class="brandname">NET<span>SEC</span><small>THREAT INTELLIGENCE</small></div></div>
+</style><link rel="stylesheet" href="/mobile.css"><link rel="stylesheet" href="/command-centre.css"></head>
+<body><div class="app"><aside class="side"><div class="brand"><div class="brandmark">⬡</div><div class="brandname">NET<span>SEC</span><small>SECURITY OPERATIONS</small></div></div>
 <nav class="nav"><a class="active" href="#overview">▦ &nbsp; Overview</a><a href="#traffic">▥ &nbsp; Traffic</a><a href="#geography">◎ &nbsp; Geography</a><a href="#events">≡ &nbsp; Event logs</a></nav>
-<div class="sidefoot"><strong><span id="pulse" class="pulse"></span> &nbsp; <span id="engineSide">MONITORING</span></strong>READ-ONLY · NGINX + CROWDSEC<br>Private dashboard</div></aside>
+<div class="sidefoot"><strong><span id="pulse" class="pulse"></span> &nbsp; <span id="engineSide">MONITORING</span></strong>MONITORING · ADVISORY<br>Private dashboard</div></aside>
 <main class="main" id="overview"><div class="top"><div><div class="eyebrow">Security overview · NetSec <span id="netsecInstalledVersion">loading…</span></div><h1 id="headline">NetSec / Server overview</h1><p class="subtle tiny" id="updated">Connecting to the monitoring backend…</p></div><div class="row"><span class="tag" id="liveBadge">LIVE · 30S</span><span class="intel-scope"><button class="btn active" id="scopeUnknown" type="button">Unknown</button><button class="btn" id="scopeAll" type="button">All traffic</button></span><button class="btn" id="pauseBtn" type="button">Pause</button><button class="btn" id="refreshBtn" type="button">↻ Refresh</button></div></div>
 <div class="error-banner" id="errorBanner"></div>
 <section class="grid hero"><article class="panel"><div class="panelhead"><h2>Traffic security posture</h2><span class="tag">HEURISTIC · LAST HOUR</span></div><div class="risk"><div class="stoplight" role="img" aria-label="Traffic risk indicator" id="lights"><span class="bulb red"></span><span class="bulb amber"></span><span class="bulb green"></span></div><div><div class="risk-label" id="riskLabel">ASSESSING</div><div class="risk-caption">Observed web traffic signals, not a complete network security assessment.</div></div></div><div class="reasons" id="riskReasons"><div class="reason">Awaiting traffic metrics</div></div><p class="scope" id="riskScope">This checks HTTP logs and exported CrowdSec events only.</p></article>
@@ -588,7 +588,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
     if(txt!==undefined && txt!==null)n.textContent=String(txt);
     return n;
   };
-  const hubTitles={command:'Command Hub',jimmy:'Jimmy Analyst',traffic:'Traffic Analytics',investigate:'Event Investigations',intel:'Source Intelligence'};
+  const hubTitles={command:'Command Hub',health:'Server Health',jimmy:'Jimmy Analyst',traffic:'Traffic Analytics',investigate:'Event Investigations',intel:'Source Intelligence'};
   let activeHub='command';
   let connWindow='24h',connScope='all',connSearch='',connSuspicious=false;
   let connData=null,connFetching=false,connSerial=0,connFetchedAt=0;
@@ -673,7 +673,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
     }
     const nav=document.querySelector('.nav');
     nav.replaceChildren();
-    for(const [key,label] of Object.entries({command:'⌘  Command Hub',jimmy:'✦  Jimmy Analyst',traffic:'▥  Traffic Analytics',investigate:'≡  Investigations',intel:'◈  Source Intelligence'})){
+    for(const [key,label] of Object.entries({command:'Command Hub',health:'Server Health',jimmy:'Jimmy Analyst',traffic:'Traffic Analytics',investigate:'Investigations',intel:'Source Intelligence'})){
       const b=makeH('button','',label);
       b.type='button'; b.dataset.hubTab=key;b.setAttribute('role','tab');
       b.setAttribute('aria-controls','hub-tab-'+key);
@@ -1289,4 +1289,4 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
 })();
 
 refresh();
-</script><script src="/jimmy-ui.js"></script><script src="/jimmy-action-plan.js"></script><script src="/netsec-patchmon-hub.js"></script><script src="/netsec-firewall-hub.js"></script><script src="/netsec-host-security-hub.js"></script><script src="/mobile-ui.js"></script><script src="/netsec-v13.js"></script></body></html>
+</script><script src="/jimmy-ui.js"></script><script src="/jimmy-action-plan.js"></script><script src="/netsec-patchmon-hub.js"></script><script src="/netsec-firewall-hub.js"></script><script src="/netsec-host-security-hub.js"></script><script src="/netsec-server-health.js"></script><script src="/mobile-ui.js"></script><script src="/netsec-v13.js"></script></body></html>

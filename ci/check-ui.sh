@@ -7,6 +7,7 @@ node --check app/mobile-ui.js
 node --check app/netsec-patchmon-hub.js
 node --check app/netsec-firewall-hub.js
 node --check app/netsec-host-security-hub.js
+node --check app/netsec-server-health.js
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 python3 - "$tmp" <<'PY'

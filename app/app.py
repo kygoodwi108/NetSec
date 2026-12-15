@@ -41,6 +41,7 @@ import netsec_jimmy_api as JAPI
 import netsec_patchmon_intel as PMI
 import netsec_firewall as FW
 import netsec_host_security as HS
+import netsec_server_health as HEALTH
 from netsec_log_cache import ParsedLogCache
 
 DIR = os.path.dirname(os.path.abspath(__file__))
@@ -61,6 +62,8 @@ PROBE_RE = re.compile(r'(?:/\.env(?:[./?]|$)|/\.git(?:/|$)|/wp-login\.php|/wp-ad
 DATA_LOCK = threading.Lock()
 CACHE = {'at': 0.0, 'value': None, 'generation': 0}
 CACHE_SECONDS = 25
+PERF_LOCK = threading.Lock()
+PERF_SAMPLES = collections.deque(maxlen=200)
 MAX_STALE_SECONDS = 120
 REFRESH_LOCK = threading.Lock()
 PARSED_LOGS = ParsedLogCache()
@@ -456,6 +459,22 @@ class Handler(BaseHTTPRequestHandler):
         etag=None
         if path in ('/api/jimmy/workspace','/api/push/status'):
             return JAPI.get(self,path)
+        if path == '/api/integrations/server-health':
+            if not NPA.require(self,write=False):return
+            result=HEALTH.page()
+            with DATA_LOCK:
+                result['netsec_runtime']={'snapshot_age_seconds':round(time.monotonic()-CACHE['at'],1) if CACHE['value'] is not None else None}
+                # Reuse existing independently sampled checks; never cause a fresh dashboard scan.
+                cached=(CACHE['value'] or {}).get('all') or {}
+                result['service_checks']=[{'name':str(v.get('name',''))[:100],'status':v.get('status'),'latency_ms':v.get('latency_ms')} for v in (cached.get('services') or [])[:80]]
+            result['netsec_runtime']['parsed_cache']=PARSED_LOGS.stats()
+            with PERF_LOCK:
+                samples=list(PERF_SAMPLES)
+            result['netsec_runtime']['status_api_samples']=len(samples)
+            result['netsec_runtime']['status_api_p95_ms']=round(sorted(samples)[max(0,(95*len(samples)+99)//100-1)],1) if samples else None
+            result['firewall_events']=FW.for_model(FW.snapshot())
+            result['host_security']=HS.for_model(HS.snapshot())
+            return JAPI.send(self,200,result)
         if path == '/api/integrations/host-security':
             if not NPA.require(self,write=False):return
             return JAPI.send(self,200,HS.snapshot())
@@ -533,7 +552,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path == '/api/status':
             try:
                 scope = parse_qs(self.path.partition('?')[2]).get('scope',['unknown'])[0]
+                started=time.monotonic()
                 b = json.dumps(snapshot(scope,allow_stale=True), ensure_ascii=False,separators=(',',':')).encode('utf8')
+                with PERF_LOCK:PERF_SAMPLES.append((time.monotonic()-started)*1000)
                 self.send_response(200)
             except Exception as e:
                 print('NetSec API error:', repr(e), flush=True)
@@ -541,7 +562,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(500)
             mime = 'application/json; charset=utf-8'
         elif path in ('/', '/index.html', '/world.svg', '/manifest.webmanifest',
-                      '/sw.js', '/jimmy-ui.js', '/jimmy-action-plan.js', '/netsec-patchmon-hub.js', '/netsec-firewall-hub.js', '/netsec-host-security-hub.js', '/netsec-v13.js', '/mobile-ui.js', '/mobile.css', '/offline.html', '/icon-192.png', '/icon-512.png'):
+                      '/sw.js', '/jimmy-ui.js', '/jimmy-action-plan.js', '/netsec-patchmon-hub.js', '/netsec-firewall-hub.js', '/netsec-host-security-hub.js', '/netsec-server-health.js', '/command-centre.css', '/netsec-v13.js', '/mobile-ui.js', '/mobile.css', '/offline.html', '/icon-192.png', '/icon-512.png'):
             name = 'index.html' if path in ('/', '/index.html') else path.lstrip('/')
             with open(os.path.join(DIR, name), 'rb') as f:
                 b = f.read()
@@ -567,6 +588,8 @@ class Handler(BaseHTTPRequestHandler):
                     'netsec-patchmon-hub.js':'text/javascript; charset=utf-8',
                     'netsec-firewall-hub.js':'text/javascript; charset=utf-8',
                     'netsec-host-security-hub.js':'text/javascript; charset=utf-8',
+                    'netsec-server-health.js':'text/javascript; charset=utf-8',
+                    'command-centre.css':'text/css; charset=utf-8',
                     'netsec-v13.js':'text/javascript; charset=utf-8',
                     'mobile-ui.js':'text/javascript; charset=utf-8',
                     'mobile.css':'text/css; charset=utf-8',

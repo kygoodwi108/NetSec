@@ -1,3 +1,10 @@
+# v1.6.0 — Infrastructure Intelligence (staged)
+
+- Dedicated Server Health page and scheduled evidence-based infrastructure assessment.
+- Root-owned bounded host health history and read-only probes, opt-in host setup.
+- Restrained command-centre palette, flat panels and mobile navigation.
+- Authenticated health API, cache and API timing counters.
+
 ## v1.5.4 — Dashboard responsiveness
 
 - Background dashboard and connection snapshot warming, bounded parsed-log reuse, linear-time log tails, private static-asset ETags, duplicate refresh suppression and on-demand tab loading. Security telemetry remains no-store; cached dashboard samples are labelled. No storage migration.
