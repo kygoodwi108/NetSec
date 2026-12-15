@@ -33,9 +33,9 @@ function render(){
  ['Kernel / storage alerts',['oom_kill','storage_error','kernel_fault']],
  ['Service error events',['security_service_error','management_service_error','backup_service_error','netsec_service_error']]]){
    const values=keys.map(k=>c[k]);const present=values.filter(Number.isFinite);
-   const card=make('div','','hub-ribbon-card');card.append(make('small',label),make('strong',present.length?present.reduce((a,b)=>a+b,0):'—'),make('span',present.length<keys.length?'24h · partial coverage':'24h · sample'));ribbon.append(card);
+   const card=make('div','','hub-ribbon-card');card.append(make('small',label),make('strong',present.length?present.reduce((a,b)=>a+b,0):'—'),make('span',present.length<keys.length?(d.window||'24h')+' · partial coverage':(d.window||'24h')+' · sample'));ribbon.append(card);
  }
- body.append(ribbon,make('h3','Event counts'),table(['Event class','24h sample','Last 15 min'],Object.keys(names).map(k=>[names[k],c[k],recent[k]])));
+ body.append(ribbon,make('h3','Event counts'),table(['Event class',(d.window||'24h')+' sample','Last 15 min'],Object.keys(names).map(k=>[names[k],c[k],recent[k]])));
  body.append(make('h3','Top logged IPs'),table(['Source IP','Event','Count'],(d.top_sources||[]).map(r=>[r.ip,names[r.kind]||r.kind,r.count])));
  const bar=make('div','','row'),select=make('select','','search'),input=make('input','','search');input.type='search';input.placeholder='Filter IP / event / service';input.setAttribute('aria-label','Search host security events');
  select.setAttribute('aria-label','Filter event class');for(const [k,v] of [['all','All event classes'],...Object.entries(names)]){const o=make('option',v);o.value=k;select.append(o);}
@@ -52,12 +52,13 @@ function render(){
 }
 async function load(force=false){
  if(busy||(!force&&Date.now()-last<55000))return;busy=true;refresh.disabled=true;
- try{const r=await fetch('/api/integrations/host-security',{cache:'no-store',credentials:'same-origin'});if(!r.ok)throw new Error('HTTP '+r.status);data=await r.json();render();last=Date.now();}
+ try{const r=await fetch('/api/integrations/host-security?window='+encodeURIComponent(window.netsecPeriod?.()||'24h'),{cache:'no-store',credentials:'same-origin'});if(!r.ok)throw new Error('HTTP '+r.status);data=await r.json();render();last=Date.now();}
  catch(e){state.textContent='Host security feed unavailable: '+e.message;body.replaceChildren();}
  finally{busy=false;refresh.disabled=false;}
 }
 refresh.addEventListener('click',()=>load(true));
 ask.addEventListener('click',()=>{document.querySelector('.nav [data-hub-tab="jimmy"]')?.click();const q=document.getElementById('jimmyQuestion');if(q){q.value='Review host security: Proxmox authentication, native firewall, tasks, privilege and audit, kernel/storage, security services and NetSec LXC. Distinguish actual observations from missing coverage and authorized activity; prioritize recent actionable findings.';q.focus();}});
 window.addEventListener('netsec:tab',e=>{if(e.detail==='investigate')load();});
+document.addEventListener('netsec:period',()=>{last=0;body.replaceChildren();if(!document.getElementById('hub-tab-investigate')?.hidden)load(true);});
 if(!document.getElementById('hub-tab-investigate')?.hidden)load(true);setInterval(()=>{if(!document.getElementById('hub-tab-investigate')?.hidden)load();},60000);
 })();

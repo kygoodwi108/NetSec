@@ -15,10 +15,11 @@ def requested_ips(question):
     return found
 
 def collect(question,status=None):
+    window=((status or {}).get('traffic') or {}).get('window','24h')
     out=[]
     for address in requested_ips(question):
-        fw=FW.correlate(FW.snapshot(source=address),status)
-        hs=HS.snapshot(source=address)
+        fw=FW.correlate(FW.snapshot(source=address,window=window),status)
+        hs=HS.snapshot(source=address,window=window)
         http=(status or {}).get('traffic') or {}
         cs=(status or {}).get('crowdsec') or {}
         http_row=next((r for r in http.get('top_ips',[]) if isinstance(r,dict) and FW.ip(r.get('ip'))==address),None)
@@ -42,7 +43,7 @@ def fallback(records):
         ports=', '.join(str(p['protocol'])+'/'+str(p['port'])+' ('+str(p['count'])+' blocks)' for p in f.get('top_ports',[])) or 'No destination ports in the available matching sample.'
         sections.append('\n'.join([
             '**Source '+r['ip']+'**',
-            '- UFW blocks (24h): '+count('ufw_block','ufw')+'; last 15m: '+count('ufw_block_15m','ufw'),
+            '- UFW blocks ('+str(f.get('window','24h'))+'; retained sample): '+count('ufw_block','ufw')+'; last 15m: '+count('ufw_block_15m','ufw'),
             '- Blocked ports: '+ports,
             '- SSH failed / accepted: '+count('ssh_failed','ssh')+' / '+count('ssh_accepted','ssh'),
             '- Proxmox firewall drop / reject: '+host_count('pve_firewall_drop')+' / '+host_count('pve_firewall_reject'),

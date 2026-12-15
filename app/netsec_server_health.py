@@ -99,11 +99,22 @@ def snapshot(path=None,now=None):
                            'VPN routes are host-only, not a leak test; guest application/edge firewall coverage is separate.',
                            'Thresholds are advisory, not root-cause proof. No automatic system changes.']}
 
+def select_history(d,window='24h',now=None):
+    # Preserve independent live health findings and inventory; only historical records are filtered.
+    now=int(time.time()) if now is None else now
+    hours={'1h':1,'24h':24,'7d':168,'14d':336}.get(window,24)
+    out=dict(d,window=window)
+    for key in ('events','changes','history'):
+        out[key]=[x for x in d.get(key,[]) if isinstance(x,dict) and isinstance(x.get('time'),(int,float)) and now-hours*3600<=x['time']<=now]
+    out['limitations']=[*(d.get('limitations') or []),'Historical events and resource samples are bounded by retained host data; live findings use independent safety windows.']
+    return out
+
+
 def for_model(d):
     """Compact evidence; strip guest names, rule addresses, serials and raw logs."""
     f=d.get('fast') or {};s=d.get('slow') or {};hw=s.get('hardware') or {}
     runtime=runtime_sample()
-    return {'state':d.get('state'),'severity':d.get('severity'),'generated_at':d.get('generated_at'),'netsec_runtime':runtime,
+    return {'window':d.get('window','24h'),'state':d.get('state'),'severity':d.get('severity'),'generated_at':d.get('generated_at'),'netsec_runtime':runtime,
             'coverage':d.get('coverage',{}),'findings':d.get('findings',[])[:12],
             'memory':f.get('memory'),'taint':f.get('taint'),'load':f.get('load'),'cpu_pct':f.get('cpu_pct'),'cpu':hw.get('cpu_model'),
             'kernel':hw.get('kernel'),'dimms':[{k:x.get(k) for k in ('gb','rank','mt_s','voltage','part')} for x in (hw.get('dimms') or [])[:16]],
@@ -122,10 +133,10 @@ def runtime_sample():
     if not data or not isinstance(data.get('time'),int) or not 0<=int(time.time())-data['time']<=240:return {'state':'unavailable_or_stale'}
     return data
 
-def page():
-    d=snapshot()
+def page(window='24h'):
+    d=select_history(snapshot(),window)
     a=load(AI_PATH)
-    if a:
+    if a and a.get('window','24h')==window:
         d['analyst']={'state':a.get('state'),'time':a.get('time'),'source_time':a.get('source_time'),
                       'summary':a.get('summary'),'observations':a.get('observations'),'recommended_actions':a.get('recommended_actions')}
     return d

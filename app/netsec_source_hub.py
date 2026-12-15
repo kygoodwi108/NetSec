@@ -99,7 +99,7 @@ def _evidence(stats, window='7d'):
                     'http_2xx':int(counts.get('http_2xx',0)),
                     'last_seen':item['last_seen'].isoformat(),
                     'top_paths':[{'path':str(p)[:110], 'requests':int(c)}
-                                 for p,c in item['top_paths'].most_common(5)],
+                                 for p,c in item.get('window_paths',{}).get(window,item['top_paths']).most_common(5)],
                     'suspicion':_risk(counts)})
     return out
 
@@ -177,7 +177,7 @@ def inventory(files, lines, parse, country, params):
         r['top_paths']=r['top_paths'][:3]
     return {'ok':True,'window':window,'sort':order,'filter':filt,'offset':offset,
             'limit':limit,'total':total,'next_offset':offset+len(page) if offset+len(page)<total else None,
-            'observed':len(stats['by_ip']),'ai_state':state_info(),
+            'observed':sum(1 for item in stats['by_ip'].values() if item['windows'][window]['requests']),'ai_state':state_info(),
             'coverage':{'log_files':stats['log_files'],'warnings':stats['errors'][:5],
                         'limited_to_bounded_logs':True,'max_observed_ips':NC.MAX_IPS,
                         'note':'All IPs in the bounded available Nginx log sample. Not all historical network connections.'},

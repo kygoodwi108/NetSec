@@ -525,6 +525,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split('?', 1)[0]
         etag=None
+        requested_window=parse_qs(self.path.partition('?')[2]).get('window',['24h'])[0]
+        if requested_window not in PERIOD_HOURS:
+            return NSH_send(self,400,{'error':'Invalid analysis period'})
         if path in ('/api/jimmy/workspace','/api/push/status'):
             return JAPI.get(self,path)
         if path == '/api/integrations/broken-arrow':
@@ -532,17 +535,17 @@ class Handler(BaseHTTPRequestHandler):
             return JAPI.send(self,200,BA.status())
         if path == '/api/integrations/server-health':
             if not NPA.require(self,write=False):return
-            result=HEALTH.page()
+            result=HEALTH.page(requested_window)
             result['netsec_runtime'],result['service_checks']=health_runtime()
-            result['firewall_events']=FW.for_model(FW.snapshot())
-            result['host_security']=HS.for_model(HS.snapshot())
+            result['firewall_events']=FW.for_model(FW.snapshot(window=requested_window))
+            result['host_security']=HS.for_model(HS.snapshot(window=requested_window))
             return JAPI.send(self,200,result)
         if path == '/api/integrations/host-security':
             if not NPA.require(self,write=False):return
-            return JAPI.send(self,200,HS.snapshot())
+            return JAPI.send(self,200,HS.snapshot(window=requested_window))
         if path == '/api/integrations/firewall':
             if not NPA.require(self,write=False):return
-            return JAPI.send(self,200,FW.correlate(FW.snapshot(),snapshot('all')))
+            return JAPI.send(self,200,FW.correlate(FW.snapshot(window=requested_window),snapshot('all',window=requested_window)))
         if path == '/api/integrations/patchmon':
             if not NPA.require(self,write=False):return
             return JAPI.send(self,200,PMI.snapshot(CFG.get('patchmon_url')))
@@ -684,7 +687,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path=self.path.partition('?')[0]
         if path.startswith('/api/jimmy/') or path.startswith('/api/push/'):
-            return JAPI.post(self,path,status_provider=lambda: snapshot('all'))
+            return JAPI.post(self,path,status_provider=lambda: snapshot('all',window=parse_qs(self.path.partition('?')[2]).get('window',[NMR.selected_window()])[0]))
         if self.path.partition('?')[0]=='/api/ban':
             return NB.trigger(self)
         if self.path.partition('?')[0]=='/api/ai/refresh':

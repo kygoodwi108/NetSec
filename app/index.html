@@ -526,7 +526,7 @@ function aiShowState(a){
   $('aiConfidence').textContent=has?('Model: '+(a.model||'Jimmy')+' · Confidence: '+(a.confidence||'unknown')):
     'The independent traffic stoplight remains operational.';
   $('aiSummary').textContent=a?.summary||'No completed AI assessment.';
-  $('aiUpdated').textContent=a?.updated_at?'ANALYZED '+date(a.updated_at):'NOT RUN YET';
+  $('aiUpdated').textContent=a?.updated_at?'ANALYZED '+date(a.updated_at)+' · '+(a.window||'24h'):'AWAITING '+globalPeriod;
   for(const [target,values] of [['aiObservations',has?a.observations:[]],['aiActions',has?a.recommended_actions:[]]]){
     const node=$(target);node.replaceChildren();
     if(!Array.isArray(values)||!values.length){node.append(el('li','','No items to display'));continue}
@@ -534,7 +534,7 @@ function aiShowState(a){
   }
   const err=old.state==='error'&&old.error?('Last attempt failed: '+old.error):'';
   if(err&&!netsecManualInFlight)aiRefreshMessage(err+' · Last valid assessment retained.');
-  else if(!netsecManualInFlight&&old.state==='ready')aiRefreshMessage('Last AI run completed successfully.');
+  else if(!netsecManualInFlight&&a?.state==='ready'&&old.state==='ready')aiRefreshMessage('Last AI run completed successfully.');
 }
 async function aiForceRefresh(){
   const button=$('aiForceRefresh');
@@ -745,7 +745,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
   function initConnections(target){
     target.innerHTML=`
       <div class="hub-titleline"><div><div class="hub-kicker">Connections / Observable outcomes</div><h2>Who connected, and what did Nginx return?</h2>
-        <p>Compare IP responses across 1 hour, 24 hours and 7 days. HTTP 2xx means a response was served—not a successful login or intrusion.</p></div>
+        <p>Compare IP responses across 1 hour, 24 hours, 7 days and 14 days. HTTP 2xx means a response was served—not a successful login or intrusion.</p></div>
         <span class="tag" id="hubConnAge">AWAITING DATA</span></div>
       <div class="hub-controlbar">
         <div class="hub-chips" aria-label="Detailed analysis window" id="hubConnPeriods">
@@ -758,7 +758,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
         <input class="search" id="hubConnSearch" type="search" placeholder="Filter source IP or country…" aria-label="Filter connections">
         <button class="btn" type="button" id="hubConnRefresh">↻ Refresh</button>
       </div>
-      <section class="hub-time-grid" id="hubConnTimeCards" aria-label="HTTP 2xx across three windows"></section>
+      <section class="hub-time-grid" id="hubConnTimeCards" aria-label="HTTP 2xx across four windows"></section>
       <div class="hub-conn-grid">
         <article class="panel"><div class="panelhead"><div><h2>HTTP response outcomes</h2><p class="subtle tiny">Selected time range · all visible IPs</p></div><span class="tag" id="hubConnTotal">—</span></div>
           <div class="hub-outcome"><div class="hub-donut" id="hubConnDonut"><span><strong id="hubConnDonutVal">—</strong>total requests</span></div>
@@ -770,7 +770,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
       <article class="panel"><div class="panelhead"><div><h2>Source IP outcomes</h2><p class="subtle tiny" id="hubConnCount">Loading…</p></div><span class="tag" id="hubConnWarnings">OBSERVED TRAFFIC</span></div>
         <p class="hub-note">Each time column shows <b>2xx HTTP responses / total requests</b>. Blue bars are the share of requests that received 2xx—not evidence of a successful exploit. Yellow <b>REVIEW 2XX</b> means a probe-like path received a 2xx response and warrants inspection. 401/403 are auth challenges/denials, not necessarily CrowdSec bans.</p>
         <div class="table-scroll" style="max-height:550px"><table class="hub-table"><thead><tr>
-          <th>Source IP</th><th>Classification</th><th>1 hour</th><th>24 hours</th><th>7 days</th><th>Selected outcome</th><th>Last observed</th>
+          <th>Source IP</th><th>Classification</th><th>1 hour</th><th>24 hours</th><th>7 days</th><th>14 days</th><th>Selected outcome</th><th>Last observed</th>
         </tr></thead><tbody id="hubConnRows"></tbody></table></div>
         <div id="hubConnDetail" class="hub-detail" aria-live="polite"></div>
         <p class="hub-note" id="hubConnCoverage"></p>
@@ -900,7 +900,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
       outcome.append(readable);
       const last=makeH('td','subtle tiny');
       const time=new Date(r.last_seen);last.textContent=Number.isNaN(time.getTime())?'—':time.toLocaleString();
-      tr.append(ipcell,classification,tdTimeH(r.windows?.['1h']),tdTimeH(r.windows?.['24h']),tdTimeH(r.windows?.['7d']),outcome,last);
+      tr.append(ipcell,classification,tdTimeH(r.windows?.['1h']),tdTimeH(r.windows?.['24h']),tdTimeH(r.windows?.['7d']),tdTimeH(r.windows?.['14d']),outcome,last);
       body.append(tr);
     }
     H('hubConnCount').textContent='Showing '+fmtH(rows.length)+' IPs of '+fmtH(d.matching_ips)+' with traffic in '+windowKey+' · '+(d.scope==='all'?'all sources':d.scope+' sources');

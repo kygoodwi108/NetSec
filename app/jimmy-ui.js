@@ -99,7 +99,7 @@ function draw(report,items,feedback,incidents){
 async function load(requested=''){
   message('Loading assessment workspace…');
   try{
-    const q=requested?'?report_id='+encodeURIComponent(requested):'';
+    const q='?window='+encodeURIComponent(window.netsecPeriod?.()||'24h')+(requested?'&report_id='+encodeURIComponent(requested):'');
     const r=await fetch('/api/jimmy/workspace'+q,{cache:'no-store',credentials:'same-origin'});
     const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||'HTTP '+r.status);
     currentId=d.current_report_id||'';selectedId=d.report_id||'';
@@ -121,7 +121,7 @@ el('jimmyChatForm').addEventListener('submit',async e=>{
   send.disabled=true;send.textContent='Jimmy is responding…';toBottom();
   message('Message sent · Jimmy is investigating…');
   try{
-    await post('/api/jimmy/chat',{report_id:selectedId,message:msg});
+    await post('/api/jimmy/chat?window='+encodeURIComponent(currentReport?.window||window.netsecPeriod?.()||'24h'),{report_id:selectedId,message:msg});
     transient=null;sending=false;await load(selectedId);
     message('Jimmy answered · conversation saved.');
   }catch(ex){
@@ -171,6 +171,9 @@ if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js',{scop
 const deep=location.hash.match(/^#jimmy&report=([0-9a-f]{24})$/);
 if(!document.getElementById('hub-tab-jimmy')?.hidden){load(deep?deep[1]:'');pushInfo();}
 document.querySelector('[data-hub-tab="jimmy"]')?.addEventListener('click',()=>{if(!selectedId)load();pushInfo();});
+document.addEventListener('netsec:period',()=>{selectedId='';currentId='';if(!el('hub-tab-jimmy')?.hidden)load();});
+let lastPeriodReport='';
+window.addEventListener('netsec:status',e=>{const ai=e.detail?.ai;const key=ai?.updated_at||'';if(ai?.state==='ready'&&key&&key!==lastPeriodReport){lastPeriodReport=key;if(!sending&&!el('hub-tab-jimmy')?.hidden)load();}});
 window.netsecJimmySummary=ai=>{
   const elem=el('jimmyCommandSummary');
   if(elem)elem.textContent='Jimmy: '+String(ai.severity||'unknown').toUpperCase()+' · '+String(ai.summary||'No recent assessment').slice(0,180);

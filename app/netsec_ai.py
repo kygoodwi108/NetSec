@@ -224,9 +224,9 @@ def main():
         telemetry=metrics_for_model(status)
         telemetry['window']=window
         telemetry['window_start']=(status.get('traffic') or {}).get('window_start')
-        telemetry['firewall_intelligence']=FW.for_model(FW.correlate(FW.snapshot(),status))
-        telemetry['host_security']=HS.for_model(HS.snapshot())
-        telemetry['server_health']=HEALTH.for_model(HEALTH.snapshot())
+        telemetry['firewall_intelligence']=FW.for_model(FW.correlate(FW.snapshot(window=window),status))
+        telemetry['host_security']=HS.for_model(HS.snapshot(window=window))
+        telemetry['server_health']=HEALTH.for_model(HEALTH.select_history(HEALTH.snapshot(),window))
         try:telemetry['patchmon']=PMI.for_model(PMI.snapshot(cfg.get('patchmon_url')))
         except Exception:telemetry['patchmon']={'state':'unavailable'}
         telemetry['security_intelligence']=SEC.snapshot((status.get('geo') or {}).get('countries') or [], status.get('enforcement') or NI.read_enforcement())
