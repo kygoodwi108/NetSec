@@ -174,7 +174,7 @@ def validated(row,now):
     if not isinstance(detail,str):detail=None
     return event(row['kind'],when,row.get('ip'),row.get('destination'),row.get('port'),detail)
 
-def snapshot(path=None,now=None):
+def snapshot(path=None,now=None,source=None):
     now=int(time.time()) if now is None else int(now)
     out={'ok':True,'state':'not_configured','note':NOTE}
     try:
@@ -199,6 +199,7 @@ def snapshot(path=None,now=None):
         for item in rows:
             row=validated(item,now)
             if row is None or CLASSES[row['kind']] not in active:continue
+            if source is not None and row['ip'] != ip(source):continue
             valid.append(row);kind=row['kind'];counts[kind]+=1
             if row['time']>=now-900:recent[kind]+=1
             if row['ip']:top[(row['ip'],kind)]+=1

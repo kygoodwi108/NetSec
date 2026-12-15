@@ -120,7 +120,7 @@ def summarize(rows, now):
             'scan_candidates': scans[:20], 'scan_candidate_count': len(scans),
             'repeated_ssh_failures': repeated[:20], 'repeated_ssh_source_count': len(repeated)}
 
-def snapshot(path=None, now=None):
+def snapshot(path=None, now=None, source=None):
     """Do not equate absent, malformed, stale, or partial data with zero attacks."""
     path = PATH if path is None else Path(path)
     now = int(time.time()) if now is None else int(now)
@@ -159,6 +159,8 @@ def snapshot(path=None, now=None):
         base['state'] = 'ready' if all(v['ok'] and not v['truncated'] for v in state.values()) else 'partial'
         valid = [row for row in (_valid(r, now) for r in rows) if row is not None
                  and state['ufw' if row['kind'] == 'ufw_block' else 'ssh']['ok']]
+        if source is not None:
+            valid = [r for r in valid if r['ip'] == ip(source)]
         base.update(summarize(valid, now))
         base['recent_events'] = sorted(valid, key=lambda r: r['time'], reverse=True)[:100]
         return base
