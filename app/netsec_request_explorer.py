@@ -12,7 +12,7 @@ import os
 MAX_SCAN=300000
 MAX_RESULTS=20000
 PAGE_SIZE=100
-WINDOWS={'1h':1,'24h':24,'7d':168}
+WINDOWS={'1h':1,'24h':24,'7d':168,'14d':336}
 
 def explore(files,lines,parse,ip,window='24h',offset=0,limit=100,status='all',search=''):
     try:

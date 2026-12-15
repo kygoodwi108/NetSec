@@ -12,7 +12,7 @@ import re
 import threading
 import time
 
-WINDOWS = {'1h': dt.timedelta(hours=1), '24h': dt.timedelta(hours=24), '7d': dt.timedelta(days=7)}
+WINDOWS = {'1h': dt.timedelta(hours=1), '24h': dt.timedelta(hours=24), '7d': dt.timedelta(days=7), '14d': dt.timedelta(days=14)}
 SENSITIVE_PATH = re.compile(
     r'(^|/)(?:\.env(?:$|\.|/)|\.git(?:/|$)|\.svn(?:/|$)|\.aws(?:/|$)|'
     r'\.ssh(?:/|$)|(?:secrets|variables)\.pkrvars\.hcl$|'
@@ -74,7 +74,7 @@ def collect(files, lines, parse, now=None):
                     result['errors'].append('Record scan limit reached; some historical requests omitted')
                     return result
                 r = parse(raw)
-                if not r or r['when'] < floors['7d'] or r['when'] > now + dt.timedelta(minutes=3):
+                if not r or r['when'] < floors['14d'] or r['when'] > now + dt.timedelta(minutes=3):
                     continue
                 ip = _valid_ip(r.get('ip'))
                 if ip is None:
@@ -87,7 +87,7 @@ def collect(files, lines, parse, now=None):
                             result['ip_limit_hit'] = True
                         continue
                     result['by_ip'][ip] = {'windows': {w:_counter() for w in WINDOWS},
-                                           'last_seen': when, 'top_paths': _counter(),
+                                           'last_seen': when, 'window_paths':{}, 'window_probe_paths':{}, 'top_paths': _counter(),
                                            'probe_2xx_paths': _counter()}
                 item = result['by_ip'][ip]
                 if when > item['last_seen']:
@@ -106,6 +106,11 @@ def collect(files, lines, parse, now=None):
                         item['probe_2xx_paths'][path] += 1
                 for window, cutoff in floors.items():
                     if when >= cutoff:
+                        paths=item['window_paths'].setdefault(window,_counter())
+                        if path in paths or len(paths)<80: paths[path]+=1
+                        if probe and 200<=status<300:
+                            paths=item['window_probe_paths'].setdefault(window,_counter())
+                            if path in paths or len(paths)<40: paths[path]+=1
                         _record(item['windows'][window],status,probe)
                         _record(result['global'][window],status,probe)
         except (OSError, EOFError, UnicodeError, ValueError) as exc:
@@ -154,8 +159,8 @@ def snapshot(files, lines, parse, friendly_ips, country, window='24h', scope='al
             'ip': ip, 'friendly': is_friendly, 'country': c,
             'last_seen': item['last_seen'].isoformat(),
             'windows': {w: dict(item['windows'][w]) for w in WINDOWS},
-            'top_paths': [{'path':p,'requests':n} for p,n in item['top_paths'].most_common(5)],
-            'probe_2xx_paths': [{'path':p,'requests':n} for p,n in item['probe_2xx_paths'].most_common(5)]
+            'top_paths': [{'path':p,'requests':n} for p,n in item.get('window_paths',{}).get(window,_counter()).most_common(5)],
+            'probe_2xx_paths': [{'path':p,'requests':n} for p,n in item.get('window_probe_paths',{}).get(window,_counter()).most_common(5)]
         })
     return {
         'window': window, 'scope': scope, 'generated_at': base.get('generated_at'),
@@ -167,7 +172,7 @@ def snapshot(files, lines, parse, friendly_ips, country, window='24h', scope='al
             'earliest_observed': base['first_seen'].isoformat() if base['first_seen'] else None,
             'latest_observed': base['last_seen'].isoformat() if base['last_seen'] else None,
             'warnings': base['errors'][:8],
-            'note': 'Observed log data only; existing NetSec log reads are line/byte bounded, and per-IP displayed paths are sampled. The 7-day window may be partial if rotated logs are unavailable.'
+            'note': 'Observed log data only; existing NetSec log reads are line/byte bounded, and per-IP displayed paths are sampled. Longer windows may be partial if rotated logs are unavailable.'
         },
         'definitions': {
             'served_2xx': 'HTTP 2xx: an HTTP response was served. NOT proof of authentication, data disclosure, or attacker success.',

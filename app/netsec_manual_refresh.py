@@ -9,6 +9,7 @@ import json
 import os
 import threading
 import time
+from urllib.parse import parse_qs
 from pathlib import Path
 
 import netsec_intel as NI
@@ -19,6 +20,7 @@ BASE = Path('/var/lib/server-status/ai')
 REQUEST = BASE / 'refresh.request'
 RUNNING = BASE / 'refresh.running'
 LAST_REQUEST = BASE / 'refresh-last-request.json'
+WINDOWS = ('1h','24h','7d','14d')
 MIN_GAP_SEC = 60
 BUSY_MAX_SEC = 900
 _LOCK = threading.Lock()
@@ -44,6 +46,11 @@ def _stamped_epoch(s):
         return 0
 
 
+def selected_window():
+    window=(_read_json(LAST_REQUEST) or {}).get('window','24h')
+    return window if window in WINDOWS else '24h'
+
+
 def run_status():
     now = time.time()
     states = {}
@@ -61,6 +68,8 @@ def run_status():
         'queued': states['refresh.request'],
         'running': states['refresh.running'],
         'last_attempt': {k: attempt.get(k) for k in ('state','at','summary','error') if k in attempt},
+        'selected_window': selected_window(),
+        'latest_window': latest.get('window','24h'),
         'latest_ready_at': latest.get('updated_at') if latest.get('state') == 'ready' else None,
     }
 
@@ -73,7 +82,7 @@ def domain_progress():
     return d
 
 
-def ai_report():
+def ai_report(window=None):
     """Serve the last valid report, clearly marked stale, plus latest attempt."""
     d = _read_json(BASE / 'latest.json')
     if not d or d.get('state') != 'ready':
@@ -81,6 +90,7 @@ def ai_report():
             d = _read_json(BASE / 'latest.json')
     attempt = _read_json(AR.LAST_ATTEMPT) or {}
     progress=domain_progress()
+    if window is not None and progress.get('window','24h')!=window: progress={}
     if not d or d.get('state') != 'ready':
         return {
             'domain_progress':progress,
@@ -88,6 +98,11 @@ def ai_report():
             'summary': 'No successful AI assessment is available yet.',
             'last_attempt': {k: attempt.get(k) for k in ('state','at','error') if k in attempt},
         }
+    report_window=d.get('window','24h')
+    if window is not None and report_window != window:
+        return {'state':'not_configured','severity':'unknown','window':report_window,'requested_window':window,
+                'summary':'Awaiting Jimmy assessment for '+window+'; last completed report covers '+report_window+'.',
+                'domain_progress':progress}
     age = time.time() - _stamped_epoch(d.get('updated_at'))
     state = 'ready' if 0 <= age <= 35 * 60 else 'stale'
     severity = d.get('severity', 'unknown')
@@ -95,6 +110,7 @@ def ai_report():
         severity = 'unknown'
     data = {
         'state': state,
+        'window': report_window,
         'severity': severity,
         'summary': str(d.get('summary') or '')[:450],
         'updated_at': d.get('updated_at'),
@@ -138,7 +154,10 @@ def _send_json(handler, status, obj):
 
 
 def get_status(handler):
-    _send_json(handler, 200, {'ok': True, **run_status(), 'ai': ai_report()})
+    window=parse_qs(getattr(handler,'path','').partition('?')[2]).get('window',[None])[0]
+    if window is not None and window not in WINDOWS:
+        return _send_json(handler,400,{'ok':False,'error':'Invalid analysis period'})
+    _send_json(handler, 200, {'ok': True, **run_status(), 'ai': ai_report(window)})
 
 
 def do_trigger(handler):
@@ -150,6 +169,9 @@ def do_trigger(handler):
         content_length = -1
     if content_length != 0:
         return _send_json(handler,400,{'ok':False,'error':'Refresh requests must have no body'})
+    window=parse_qs(getattr(handler,'path','').partition('?')[2]).get('window',[selected_window()])[0]
+    if window not in WINDOWS:
+        return _send_json(handler,400,{'ok':False,'error':'Invalid analysis period'})
     with _LOCK:
         status = run_status()
         if status['busy']:
@@ -163,6 +185,8 @@ def do_trigger(handler):
         BASE.mkdir(parents=True, exist_ok=True, mode=0o750)
         at = dt.datetime.now(dt.timezone.utc).isoformat()
         try:
+            # Store validated selection before the path unit starts the run.
+            AR._write(LAST_REQUEST,{'at':at,'window':window})
             # O_EXCL prevents duplicate marker replacement; systemd consumes this file.
             fd = os.open(REQUEST, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os,'O_NOFOLLOW',0), 0o600)
             try:
@@ -173,10 +197,5 @@ def do_trigger(handler):
             return _send_json(handler,409,{'ok':False,'error':'A refresh is already queued'})
         except OSError:
             return _send_json(handler,500,{'ok':False,'error':'Cannot queue analysis; check dashboard permissions'})
-        try:
-            AR._write(LAST_REQUEST,{'at':at})
-        except OSError:
-            # Request marker is already sufficient; don't claim the request failed.
-            pass
-    _send_json(handler,202,{'ok':True,'state':'queued','queued_at':at,
+    _send_json(handler,202,{'ok':True,'state':'queued','queued_at':at,'window':window,
                             'message':'Jimmy refresh queued; review running status shortly'})

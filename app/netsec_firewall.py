@@ -136,11 +136,12 @@ def summarize(rows, now):
             'scan_candidates': scans[:20], 'scan_candidate_count': len(scans),
             'repeated_ssh_failures': repeated[:20], 'repeated_ssh_source_count': len(repeated)}
 
-def snapshot(path=None, now=None, source=None):
+def snapshot(path=None, now=None, source=None, window='24h'):
     """Do not equate absent, malformed, stale, or partial data with zero attacks."""
     path = PATH if path is None else Path(path)
     now = int(time.time()) if now is None else int(now)
-    base = {'ok': True, 'state': 'not_configured', 'note': NOTE}
+    hours={'1h':1,'24h':24,'7d':168,'14d':336}.get(window,24)
+    base = {'ok': True, 'state': 'not_configured', 'window':window, 'coverage_window':'24h', 'note': NOTE+' Host collector retains at most 24h; longer requested periods are partial.'}
     try:
         with path.open('rb') as handle:
             raw = handle.read(MAX_BYTES + 1)
@@ -175,6 +176,8 @@ def snapshot(path=None, now=None, source=None):
         base['state'] = 'ready' if all(v['ok'] and not v['truncated'] for v in state.values()) else 'partial'
         valid = [row for row in (_valid(r, now) for r in rows) if row is not None
                  and state['ufw' if row['kind'] == 'ufw_block' else 'ssh']['ok']]
+        valid=[row for row in valid if row['time']>=now-hours*3600]
+        if hours>24: base['state']='partial'
         if source is not None:
             valid = [r for r in valid if r['ip'] == ip(source)]
         base.update(summarize(valid, now))
@@ -207,7 +210,7 @@ def correlate(data, status):
 def for_model(data):
     out = {k: data[k] for k in ('state', 'generated_at', 'age_seconds', 'streams', 'counts',
                                'unique_sources', 'scan_candidate_count', 'repeated_ssh_source_count',
-                               'note', 'correlation_note') if k in data}
+                               'note', 'correlation_note','window','coverage_window') if k in data}
     for key in ('top_sources', 'top_ports', 'scan_candidates', 'repeated_ssh_failures'):
         if key in data:
             out[key] = data[key][:5]

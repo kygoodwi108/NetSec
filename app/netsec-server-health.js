@@ -157,8 +157,8 @@ function render(d){
  const ep=panel('Incident and configuration history','Bounded event records retained across reboot; grouped faults can represent one incident.','investigate');
  table(ep,['UTC time','Event'],(d.events||[]).slice(-60).reverse().map(x=>[ts(x.time),x.kind.replaceAll('_',' ')+(x.device?' · '+x.device:'')]));
  table(ep,['UTC time','Configuration','Before','After'],(d.changes||[]).slice(-30).reverse().map(x=>[ts(x.time),x.field==='boot'?'Reboot / boot ID':x.field,Array.isArray(x.before)?x.before.join(', '):x.field==='boot'?'Previous boot':x.before,Array.isArray(x.after)?x.after.join(', '):x.field==='boot'?'New boot':x.after]));
- const history=(d.history||[]).filter(x=>numeric(x.time)&&x.time>=Date.now()/1000-86400).sort((a,b)=>a.time-b.time).slice(-96);
- const hp=panel('Last 24h / Resource history','15-minute stored samples; gaps are not interpolated. Earlier temperatures cannot be reconstructed.');
+ const history=(d.history||[]).filter(x=>numeric(x.time)).sort((a,b)=>a.time-b.time);
+ const hp=panel('Last '+(d.window||'24h')+' / Resource history','15-minute stored samples; gaps are not interpolated. Earlier temperatures cannot be reconstructed.');
  chart(hp,'Available RAM',history,x=>numeric(x.mem_available_kib)?x.mem_available_kib/1048576:null,'GiB',v=>v.toFixed(1)+' GiB');
  chart(hp,'CPU utilization',history,x=>x.cpu_pct,'%',v=>v.toFixed(1)+'%');
  const tp=disclosure(hp,'temperature-history','Temperature history',true);
@@ -177,13 +177,14 @@ const detailVisible=()=>!root.hidden||Object.keys(targets).some(k=>!targets[k]?.
 async function load(force=false){
  if(busy||(!force&&Date.now()-last<60000))return;
  busy=true;refresh.disabled=true;
- try{const r=await fetch('/api/integrations/server-health',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);saved=await r.json();window.dispatchEvent(new CustomEvent('netsec:health',{detail:saved}));rendered=false;if(detailVisible()){render(saved);rendered=true;}last=Date.now();}
+ try{const r=await fetch('/api/integrations/server-health?window='+encodeURIComponent(window.netsecPeriod?.()||'24h'),{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);saved=await r.json();window.dispatchEvent(new CustomEvent('netsec:health',{detail:saved}));rendered=false;if(detailVisible()){render(saved);rendered=true;}last=Date.now();}
  catch(e){info.textContent='Health feed unavailable: '+e.message;body.replaceChildren();saved=null;rendered=false;for(const x of Object.values(detailBodies))x.replaceChildren(el('p','Host health evidence unavailable.','subtle'));window.dispatchEvent(new CustomEvent('netsec:health',{detail:{state:'unavailable',severity:'unknown'}}));}
  finally{busy=false;refresh.disabled=false;}
 }
 refresh.addEventListener('click',()=>load(true));
 ask.addEventListener('click',()=>{document.querySelector('.nav [data-hub-tab="jimmy"]')?.click();const q=document.getElementById('jimmyQuestion');if(q){q.value='Review current server health, historical faults, configuration changes, service and backup readiness. Distinguish observed evidence from hypotheses and missing coverage. Prioritize safe investigations.';q.focus();}});
 window.addEventListener('netsec:tab',()=>{if(saved&&!rendered&&detailVisible()){render(saved);rendered=true;}if(active())load();});
+document.addEventListener('netsec:period',()=>{last=0;saved=null;rendered=false;if(active())load(true);});
 setInterval(()=>{if(active())load();},60000);
 if(active())load();
 })();

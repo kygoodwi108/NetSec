@@ -61,7 +61,7 @@ def db():
 def save_report(report):
     rid=report_id(report)
     if not rid:raise ValueError('No current assessment')
-    limited={k:report.get(k) for k in ('updated_at','severity','summary','confidence','observations',
+    limited={k:report.get(k) for k in ('window','updated_at','severity','summary','confidence','observations',
       'recommended_actions','verification_results','risk_assessment','model','source_generated_at',
       'operator_feedback_context','findings')}
     with db() as c:

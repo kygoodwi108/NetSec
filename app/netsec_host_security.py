@@ -174,9 +174,10 @@ def validated(row,now):
     if not isinstance(detail,str):detail=None
     return event(row['kind'],when,row.get('ip'),row.get('destination'),row.get('port'),detail)
 
-def snapshot(path=None,now=None,source=None):
+def snapshot(path=None,now=None,source=None,window='24h'):
     now=int(time.time()) if now is None else int(now)
-    out={'ok':True,'state':'not_configured','note':NOTE}
+    hours={'1h':1,'24h':24,'7d':168,'14d':336}.get(window,24)
+    out={'ok':True,'state':'not_configured','window':window,'coverage_window':'24h','note':NOTE+' Host collector retains at most 24h; longer requested periods are partial.'}
     try:
         with (PATH if path is None else Path(path)).open('rb') as f:raw=f.read(MAX_BYTES+1)
         if len(raw)>MAX_BYTES:raise ValueError('size')
@@ -198,12 +199,12 @@ def snapshot(path=None,now=None,source=None):
         counts=collections.Counter();recent=collections.Counter();top=collections.Counter();valid=[]
         for item in rows:
             row=validated(item,now)
-            if row is None or CLASSES[row['kind']] not in active:continue
+            if row is None or CLASSES[row['kind']] not in active or row['time']<now-hours*3600:continue
             if source is not None and row['ip'] != ip(source):continue
             valid.append(row);kind=row['kind'];counts[kind]+=1
             if row['time']>=now-900:recent[kind]+=1
             if row['ip']:top[(row['ip'],kind)]+=1
-        out.update(state='ready' if all(v=='sampled' for v in states.values()) else 'partial',
+        out.update(state='ready' if hours<=24 and all(v=='sampled' for v in states.values()) else 'partial',
                    counts={k:counts[k] if CLASSES[k] in active else None for k in CLASSES},
                    recent_counts={k:recent[k] if CLASSES[k] in active else None for k in CLASSES},
                    recent_events=sorted(valid,key=lambda r:r['time'],reverse=True)[:120],
@@ -213,7 +214,7 @@ def snapshot(path=None,now=None,source=None):
     except (OSError,ValueError,TypeError,KeyError,OverflowError):return dict(out,state='unavailable')
 
 def for_model(data):
-    return {k:data[k] for k in ('state','generated_at','streams','counts','recent_counts','note') if k in data} | {
+    return {k:data[k] for k in ('state','generated_at','streams','counts','recent_counts','note','window','coverage_window') if k in data} | {
         'top_sources':data.get('top_sources',[])[:5],
         'recent_events':data.get('recent_events',[])[:5]}
 

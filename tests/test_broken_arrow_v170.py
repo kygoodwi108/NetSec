@@ -23,7 +23,8 @@ class Domain(unittest.TestCase):
         self.assertIn('firewall_intelligence',calls[0])
         self.assertNotIn('firewall_intelligence',calls[1])
         self.assertIn('patchmon',calls[2])
-        self.assertEqual(set(calls[-1]),{'domain_outcomes'})
+        self.assertEqual(set(calls[-1]),{'domain_outcomes','analysis_period','period_start'})
+        self.assertEqual(calls[-1]['analysis_period'],'24h')
         self.assertNotIn('sentinel',json.dumps(calls[-1]))
         self.assertTrue(writes['broken-arrow-request.json']['requested'])
     def test_failed_call_never_becomes_confirmation(self):

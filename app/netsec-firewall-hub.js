@@ -23,7 +23,7 @@ let busy=false,last=0;
 async function load(force=false){
  if(busy||(!force&&Date.now()-last<55000))return;busy=true;refresh.disabled=true;
  try{
-  const response=await fetch('/api/integrations/firewall',{cache:'no-store',credentials:'same-origin'});
+  const response=await fetch('/api/integrations/firewall?window='+encodeURIComponent(window.netsecPeriod?.()||'24h'),{cache:'no-store',credentials:'same-origin'});
   if(!response.ok)throw new Error('HTTP '+response.status);
   const d=await response.json();body.replaceChildren();
   state.textContent=(d.state||'unavailable').toUpperCase()+' · '+(d.generated_at?'Last export '+fmt(d.generated_at):'Host collector not installed or unavailable');
@@ -32,9 +32,9 @@ async function load(force=false){
   if(!['ready','partial'].includes(d.state)){body.append(make('p','No current counts; verify the Proxmox host collector and journal.'));return;}
   const c=d.counts||{},ribbon=make('div','','hub-ribbon');
   for(const [name,value,caption] of [
-   ['UFW blocks',d.streams.ufw.ok?c.ufw_block:null,'Sample / 24h'],
-   ['SSH failures',d.streams.ssh.ok?c.ssh_failed:null,'Sample / 24h'],
-   ['SSH acceptances',d.streams.ssh.ok?c.ssh_accepted:null,'Sample / 24h'],
+   ['UFW blocks',d.streams.ufw.ok?c.ufw_block:null,'Sample / '+(d.window||'24h')],
+   ['SSH failures',d.streams.ssh.ok?c.ssh_failed:null,'Sample / '+(d.window||'24h')],
+   ['SSH acceptances',d.streams.ssh.ok?c.ssh_accepted:null,'Sample / '+(d.window||'24h')],
    ['Port scan candidates',d.streams.ufw.ok?d.scan_candidate_count:null,'Heuristic / 15m']]){
     const card=make('div','','hub-ribbon-card');card.append(make('small',name),make('strong',value??'—'),make('span',caption));ribbon.append(card);
   }
@@ -54,5 +54,6 @@ ask.addEventListener('click',()=>{
  if(q){q.value='Analyze recent UFW blocks, scan-like activity, SSH failures and acceptances. Correlate sources where available, distinguish blocked traffic and successful authentication from proven intrusion, and explain coverage gaps.';q.focus();}
 });
 window.addEventListener('netsec:tab',e=>{if(e.detail==='defense')load();});
+document.addEventListener('netsec:period',()=>{last=0;body.replaceChildren();if(!document.getElementById('hub-tab-defense')?.hidden)load(true);});
 if(!document.getElementById('hub-tab-defense')?.hidden)load(true);setInterval(()=>{if(!document.getElementById('hub-tab-defense')?.hidden)load();},60000);
 })();

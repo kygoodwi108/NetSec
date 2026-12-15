@@ -315,7 +315,7 @@ button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus
 <body><div class="app"><aside class="side"><div class="brand"><div class="brandmark">⬡</div><div class="brandname">NET<span>SEC</span><small>SECURITY OPERATIONS</small></div></div>
 <nav class="nav"><a class="active" href="#overview">▦ &nbsp; Overview</a><a href="#traffic">▥ &nbsp; Traffic</a><a href="#geography">◎ &nbsp; Geography</a><a href="#events">≡ &nbsp; Event logs</a></nav>
 <div class="sidefoot"><strong><span id="pulse" class="pulse"></span> &nbsp; <span id="engineSide">MONITORING</span></strong>MONITORING · ADVISORY<br>Private dashboard</div></aside>
-<main class="main" id="overview"><div class="top"><div><div class="eyebrow">Security overview · NetSec <span id="netsecInstalledVersion">__NETSEC_RELEASE_LABEL__</span></div><h1 id="headline">NetSec / Server overview</h1><p class="subtle tiny" id="updated">Connecting to the monitoring backend…</p></div><div class="row"><span class="tag" id="liveBadge">LIVE · 30S</span><span class="intel-scope"><button class="btn active" id="scopeUnknown" type="button">Unknown</button><button class="btn" id="scopeAll" type="button">All traffic</button></span><button class="btn" id="pauseBtn" type="button">Pause</button><button class="btn" id="refreshBtn" type="button">↻ Refresh</button></div></div>
+<main class="main" id="overview"><div class="panel" style="margin-bottom:12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><label for="globalPeriod"><strong>Analysis period · all pages</strong></label><select id="globalPeriod" aria-label="Global analysis period"><option value="1h">Last hour</option><option value="24h">Last 24 hours</option><option value="7d">Last 7 days</option><option value="14d">Last 14 days</option></select><span class="subtle tiny" id="globalPeriodStatus" role="status">Historical evidence follows this period; live status remains current.</span></div><div class="top"><div><div class="eyebrow">Security overview · NetSec <span id="netsecInstalledVersion">__NETSEC_RELEASE_LABEL__</span></div><h1 id="headline">NetSec / Server overview</h1><p class="subtle tiny" id="updated">Connecting to the monitoring backend…</p></div><div class="row"><span class="tag" id="liveBadge">LIVE · 30S</span><span class="intel-scope"><button class="btn active" id="scopeUnknown" type="button">Unknown</button><button class="btn" id="scopeAll" type="button">All traffic</button></span><button class="btn" id="pauseBtn" type="button">Pause</button><button class="btn" id="refreshBtn" type="button">↻ Refresh</button></div></div>
 <div class="error-banner" id="errorBanner"></div>
 <section class="grid hero"><article class="panel"><div class="panelhead"><h2>Traffic security posture</h2><span class="tag">HEURISTIC · LAST HOUR</span></div><div class="risk"><div class="stoplight" role="img" aria-label="Traffic risk indicator" id="lights"><span class="bulb red"></span><span class="bulb amber"></span><span class="bulb green"></span></div><div><div class="risk-label" id="riskLabel">ASSESSING</div><div class="risk-caption">Observed web traffic signals, not a complete network security assessment.</div></div></div><div class="reasons" id="riskReasons"><div class="reason">Awaiting traffic metrics</div></div><p class="scope" id="riskScope">This checks HTTP logs and exported CrowdSec events only.</p></article>
 <article class="panel"><div class="panelhead"><h2>Sensor & service health</h2><span class="tag">LIVE CHECKS</span></div><div class="health"><div class="healthrow"><span>Nginx log visibility</span><strong class="status muted" id="logHealth">CHECKING</strong></div><div class="healthrow"><span>CrowdSec alert feed</span><strong class="status muted" id="csHealth">CHECKING</strong></div><div class="healthrow"><span>Configured service checks</span><strong class="status muted" id="svcHealth">CHECKING</strong></div><div class="healthrow"><span>CrowdSec enforcement</span><strong class="status muted" id="bouncerHealth">CHECKING</strong></div><div class="healthrow"><span>Geolocation database</span><strong class="status muted" id="geoHealth">CHECKING</strong></div></div></article></section>
@@ -336,7 +336,7 @@ button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus
 
 <section class="panel intel-panel" id="intelSection" aria-label="IP intelligence and threat history">
   <div class="panelhead"><div><h2>Source intelligence · Review & history</h2><p class="subtle tiny">Operator-confirmed trusted IPs are excluded from default web traffic metrics, not from CrowdSec enforcement.</p></div><span class="tag" id="intelScopeBadge">UNKNOWN TRAFFIC</span></div>
-  <div class="intel-stats"><div class="intel-stat"><b id="intelUnknown">—</b><small>Unconfirmed requests / 24h</small></div><div class="intel-stat"><b id="intelFriendly">—</b><small>Confirmed friendly requests / 24h</small></div><div class="intel-stat"><b id="intelCount">—</b><small>Confirmed friendly IP addresses</small></div></div>
+  <div class="intel-stats"><div class="intel-stat"><b id="intelUnknown">—</b><small data-global-period-label="Unconfirmed requests / {period}">Unconfirmed requests / 24h</small></div><div class="intel-stat"><b id="intelFriendly">—</b><small data-global-period-label="Confirmed friendly requests / {period}">Confirmed friendly requests / 24h</small></div><div class="intel-stat"><b id="intelCount">—</b><small>Confirmed friendly IP addresses</small></div></div>
   <div class="intel-columns">
     <div><h3>Review candidates</h3><p class="mini">Automatic suggestions are NOT trusted until you approve them. High volume alone cannot establish ownership.</p><div class="table-scroll"><table><thead><tr><th>Source</th><th>Requests</th><th>Action</th></tr></thead><tbody id="intelCandidates"></tbody></table></div></div>
     <div><h3>Operator labels</h3><p class="mini">Confirmed device ownership is metadata, not an automatic firewall whitelist.</p><div class="table-scroll"><table><thead><tr><th>Source</th><th>Label</th><th>Action</th></tr></thead><tbody id="intelLabels"></tbody></table></div></div>
@@ -372,13 +372,13 @@ button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus
 <div class="panelhead"><div><h2>Infrastructure services</h2><div class="subtle tiny">Read-only HTTP(S) and TCP checks; optional homepage integration</div></div><span class="tag" id="homepageFeedBadge">WAITING FOR FEED</span></div>
 <div class="homepage-grid" id="homepageServiceGrid"><div class="subtle tiny">Loading service health…</div></div>
 </section>
-<section class="grid metrics" aria-label="Summary metrics"><div class="panel metric emphasis"><div class="label">Requests / 24h</div><div class="value" id="requests">—</div><div class="footer">Observed at Nginx</div></div><div class="panel metric"><div class="label">Unique source IPs</div><div class="value" id="unique">—</div><div class="footer">Not unique people</div></div><div class="panel metric"><div class="label">Probe-like hits</div><div class="value" id="probes">—</div><div class="footer">Pattern matching</div></div><div class="panel metric"><div class="label">HTTP 5xx</div><div class="value" id="errors">—</div><div class="footer" id="errorRate">Server errors / 24h</div></div><div class="panel metric"><div class="label">CrowdSec alerts</div><div class="value" id="alerts">—</div><div class="footer">Available export, not blocks</div></div></section>
+<section class="grid metrics" aria-label="Summary metrics"><div class="panel metric emphasis"><div class="label" data-global-period-label="Requests / {period}">Requests / 24h</div><div class="value" id="requests">—</div><div class="footer">Observed at Nginx</div></div><div class="panel metric"><div class="label">Unique source IPs</div><div class="value" id="unique">—</div><div class="footer">Not unique people</div></div><div class="panel metric"><div class="label">Probe-like hits</div><div class="value" id="probes">—</div><div class="footer">Pattern matching</div></div><div class="panel metric"><div class="label">HTTP 5xx</div><div class="value" id="errors">—</div><div class="footer" id="errorRate">Server errors / 24h</div></div><div class="panel metric"><div class="label">CrowdSec alerts</div><div class="value" id="alerts">—</div><div class="footer">Available export, not blocks</div></div></section>
 <section class="grid charts" id="traffic"><article class="panel"><div class="panelhead"><div><h2>Traffic volume</h2><div class="subtle tiny">Web requests over time</div></div><div class="toolbar"><button class="btn active" id="period24" type="button">24H</button><button class="btn" id="period7" type="button">7D</button><button class="btn" id="period14" type="button">14D</button></div></div><div class="chartarea"><svg id="trafficChart" viewBox="0 0 720 258" aria-label="Traffic line chart" role="img"></svg></div><div class="leg"><span><span class="dot" style="background:var(--cyan)"></span>Total requests</span><span><span class="dot" style="background:var(--amber)"></span>Probe-like hits</span><span><span class="dot" style="background:var(--red)"></span>HTTP 5xx</span></div></article>
-<article class="panel"><div class="panelhead"><h2>HTTP response profile</h2><span class="tag">LAST 24H</span></div><div class="codebox"><div id="donut" class="donut"><div class="donutinside"><strong id="totalResponses">—</strong><span>Total responses</span></div></div><div class="code-legend" id="statusLegend"><div class="subtle tiny">Waiting for response data</div></div></div><div class="subtle tiny">4xx responses may be routine authorization failures, not attacks.</div></article></section>
+<article class="panel"><div class="panelhead"><h2>HTTP response profile</h2><span class="tag" data-global-period-label="LAST {period}">LAST 24H</span></div><div class="codebox"><div id="donut" class="donut"><div class="donutinside"><strong id="totalResponses">—</strong><span>Total responses</span></div></div><div class="code-legend" id="statusLegend"><div class="subtle tiny">Waiting for response data</div></div></div><div class="subtle tiny">4xx responses may be routine authorization failures, not attacks.</div></article></section>
 <section class="grid maprow" id="geography"><article class="panel"><div class="panelhead"><div><h2>Geographic traffic origins</h2><p class="subtle tiny">Approximate country-level attribution from IP data</p></div><span class="tag" id="mapBadge">OFFLINE GEOIP</span></div><div class="mapframe"><img src="/world.svg" alt="Outline world map"><svg id="mapPins" viewBox="0 0 1000 500" role="img" aria-label="Country traffic markers"></svg></div><p class="mapnote" id="mapNote">Country-level locations are approximate; a proxy, VPN, or hosted service can mask the real origin.</p></article>
-<article class="panel"><div class="panelhead"><h2>Top source countries</h2><span class="subtle tiny">24h by requests</span></div><div class="country-list" id="countryList"><div class="callout">Loading geographic statistics…</div></div><p class="mapnote"><a href="https://db-ip.com/" target="_blank" rel="noopener noreferrer">IP geolocation by DB-IP.com</a> (CC BY 4.0). No visitor IPs sent to an external geolocation API.</p></article></section>
+<article class="panel"><div class="panelhead"><h2>Top source countries</h2><span class="subtle tiny" data-global-period-label="{period} by requests">24h by requests</span></div><div class="country-list" id="countryList"><div class="callout">Loading geographic statistics…</div></div><p class="mapnote"><a href="https://db-ip.com/" target="_blank" rel="noopener noreferrer">IP geolocation by DB-IP.com</a> (CC BY 4.0). No visitor IPs sent to an external geolocation API.</p></article></section>
 <section class="lower" id="events"><div class="lowerheader"><div><div class="eyebrow">Detailed inspection</div><h2 style="font-size:21px;margin-top:4px">Event & access logs</h2></div><div class="toolbar"><input class="search" id="search" aria-label="Search recent logs by source IP or path" placeholder="Filter IP or URL path…"><button type="button" class="btn active" data-filter="all">All</button><button type="button" class="btn" data-filter="probes">Probes</button><button type="button" class="btn" data-filter="denied">401 / 403</button><button type="button" class="btn" data-filter="errors">5xx</button><button type="button" class="btn" id="csvBtn">Export CSV</button></div></div>
-<div class="grid tablegrid"><article class="panel"><div class="panelhead"><h2>Top source IPs</h2><span class="subtle tiny">24h</span></div><div class="table-scroll"><table><thead><tr><th>Source address</th><th>Requests</th></tr></thead><tbody id="topIps"></tbody></table></div></article>
+<div class="grid tablegrid"><article class="panel"><div class="panelhead"><h2>Top source IPs</h2><span class="subtle tiny" data-global-period-label="{period}">24h</span></div><div class="table-scroll"><table><thead><tr><th>Source address</th><th>Requests</th></tr></thead><tbody id="topIps"></tbody></table></div></article>
 <article class="panel"><div class="panelhead"><h2>Most requested paths</h2><span class="subtle tiny">Query strings removed</span></div><div class="table-scroll"><table><thead><tr><th>Path</th><th>Requests</th></tr></thead><tbody id="topPaths"></tbody></table></div></article>
 <article class="panel"><div class="panelhead"><h2>Suspected probes</h2><span class="subtle tiny">Heuristic path matches</span></div><div class="table-scroll"><table><thead><tr><th>Source / time</th><th>Path</th><th>Status</th></tr></thead><tbody id="recentProbes"></tbody></table></div></article>
 <article class="panel"><div class="panelhead"><h2>CrowdSec detections</h2><span class="subtle tiny">Reported alerts</span></div><div class="table-scroll"><table><thead><tr><th>Source</th><th>Scenario</th><th>Time</th></tr></thead><tbody id="crowdsecRows"></tbody></table></div></article>
@@ -388,6 +388,15 @@ button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus
 <script>
 'use strict';
 const $=s=>document.getElementById(s);let data=null,period=24,paused=false,filter='all',query='';
+const PERIODS=['1h','24h','7d','14d'];
+let globalPeriod='24h';
+try{const saved=localStorage.getItem('netsec-period');if(PERIODS.includes(saved))globalPeriod=saved;}catch(_){}
+window.netsecPeriod=()=>globalPeriod;
+function syncPeriodLabels(){document.querySelectorAll('[data-global-period-label]').forEach(n=>{n.textContent=n.dataset.globalPeriodLabel.replace('{period}',globalPeriod);});}
+let periodTimer=null;
+function setGlobalPeriod(value){if(!PERIODS.includes(value)||value===globalPeriod)return;globalPeriod=value;try{localStorage.setItem('netsec-period',value);}catch(_){}$('globalPeriod').value=value;period=({'1h':1,'24h':24,'7d':7,'14d':14})[value];syncPeriodLabels();data=null;document.dispatchEvent(new CustomEvent('netsec:period',{detail:value}));refresh();clearTimeout(periodTimer);periodTimer=setTimeout(()=>aiForceRefresh(),400);}
+window.setNetsecPeriod=setGlobalPeriod;
+$('globalPeriod').value=globalPeriod;period=({'1h':1,'24h':24,'7d':7,'14d':14})[globalPeriod];$('globalPeriod').addEventListener('change',e=>setGlobalPeriod(e.target.value));
 
 /* NetSec v3 intelligence (scope controls all Nginx-derived panels) */
 let intelScope='unknown';
@@ -439,10 +448,10 @@ function table(id,rows,fn){const tb=$(id);tb.replaceChildren();if(!rows?.length)
 function code(v){let span=el('span','code'+(v>=500?' err':v===401||v===403||v===404?' warn':''),String(v));return span}
 function label(id,value,cls){const node=$(id);node.textContent=value;node.className='status '+cls}
 function risk(d){let r=d.risk||{},level=r.level||'unknown';$('riskLabel').textContent=r.label||'UNKNOWN';$('riskLabel').style.color=({red:'var(--red)',amber:'var(--amber)',green:'var(--green)',unknown:'var(--muted)'})[level];$('lights').setAttribute('aria-label','Traffic security posture: '+level);for(const bulb of $('lights').children)bulb.classList.toggle('on',bulb.classList.contains(level));const rs=$('riskReasons');rs.replaceChildren();for(const reason of (r.reasons||[])){rs.appendChild(el('div','reason',reason))}$('riskScope').textContent=r.scope||'';const t=d.traffic||{},cs=d.crowdsec||{},services=d.services||[];label('logHealth',t.log_files_readable>0?'READING':'NO LOGS',t.log_files_readable>0?'ok':'bad');label('csHealth',!cs.configured?'NOT CONFIGURED':cs.error?'EXPORT ERROR':'CONNECTED',!cs.configured?'muted':cs.error?'warn':'ok');label('svcHealth',d.service_source==='homepage'&&d.homepage?.state==='unavailable'?'FEED ERROR':d.service_source==='homepage'&&d.homepage?.state==='stale'?'FEED STALE':!services.length?'NOT CONFIGURED':services.some(s=>s.status==='down')?'DEGRADED':services.some(s=>s.status!=='up')?'UNKNOWN':'RESPONDING',d.service_source==='homepage'&&d.homepage?.state!=='fresh'?'warn':!services.length?'muted':services.some(s=>s.status!=='up')?'warn':'ok');label('geoHealth',d.geo?.enabled?'OFFLINE ACTIVE':'NOT INSTALLED',d.geo?.enabled?'ok':'muted')}
-function chart(){if(!data)return;const t=data.traffic||{};const arr=period===24?(t.hourly||[]):(t.daily||[]).slice(period===7?-7:-14);let svg=$('trafficChart');svg.replaceChildren();const W=720,H=258,L=37,R=12,T=20,B=37;const P=W-L-R,Q=H-T-B;let max=Math.max(1,...arr.map(x=>x.requests||0));max=Math.ceil(max*1.18)||1;const x=i=>L+(arr.length<2?P/2:P*i/(arr.length-1)),y=v=>T+Q*(1-v/max);
+function chart(){if(!data)return;const t=data.traffic||{};const hourlyPeriod=period===24||period===1;const arr=hourlyPeriod?(t.hourly||[]):(t.daily||[]);let svg=$('trafficChart');svg.replaceChildren();const W=720,H=258,L=37,R=12,T=20,B=37;const P=W-L-R,Q=H-T-B;let max=Math.max(1,...arr.map(x=>x.requests||0));max=Math.ceil(max*1.18)||1;const x=i=>L+(arr.length<2?P/2:P*i/(arr.length-1)),y=v=>T+Q*(1-v/max);
 for(let j=0;j<=4;j++){let val=max*j/4,Y=y(val);svg.append(sEl('line',{x1:L,y1:Y,x2:W-R,y2:Y,stroke:'#465047','stroke-dasharray':'3 6'}));svg.append(sEl('text',{x:26,y:Y+4,fill:'#aab5aa','font-size':11,'text-anchor':'end'},Math.round(val).toString()))}
 if(!arr.length)return;
-for(let i=0;i<arr.length;i++){if(i%(period===24?4:period===7?1:2)!==0&&i!==arr.length-1)continue;let v=period===24?new Date(arr[i].time).toLocaleTimeString([],{hour:'2-digit',hour12:false}):arr[i].date?.slice(5);svg.append(sEl('text',{x:x(i),y:H-12,fill:'#aab5aa','font-size':11,'text-anchor':'middle'},v||''))}
+for(let i=0;i<arr.length;i++){if(i%(period===1?1:period===24?4:period===7?1:2)!==0&&i!==arr.length-1)continue;let v=hourlyPeriod?new Date(arr[i].time).toLocaleTimeString([],{hour:'2-digit',hour12:false}):arr[i].date?.slice(5);svg.append(sEl('text',{x:x(i),y:H-12,fill:'#aab5aa','font-size':11,'text-anchor':'middle'},v||''))}
 function plot(key,color,fill){const pts=arr.map((r,i)=>[x(i),y(r[key]||0)]);let points=pts.map(p=>p.join(',')).join(' ');if(fill){let p=`M${pts[0][0]},${T+Q} `+pts.map(p=>`L${p[0]},${p[1]}`).join(' ')+` L${pts.at(-1)[0]},${T+Q} Z`;svg.append(sEl('path',{d:p,fill:'#c5cba3','fill-opacity':'.08'}))}svg.append(sEl('polyline',{points,fill:'none',stroke:color,'stroke-width':key==='requests'?2.8:2,'stroke-linecap':'round','stroke-linejoin':'round'}));for(let i=0;i<arr.length;i++){let point=sEl('circle',{cx:pts[i][0],cy:pts[i][1],r:5,fill:color,'fill-opacity':'.02',stroke:'none'});let tip=sEl('title',{},(period===24?arr[i].time:arr[i].date)+': '+fmt(arr[i][key])+' '+key);point.append(tip);svg.append(point)}}
 plot('requests','#c5cba3',true);plot('probes','#e3bd75',false);plot('errors','#e99891',false)}
 function responseProfile(t){let buckets=[{name:'2xx',v:0,c:'#9ac291'},{name:'3xx',v:0,c:'#a9b9c3'},{name:'4xx',v:0,c:'#e3bd75'},{name:'5xx',v:0,c:'#e99891'},{name:'Other',v:0,c:'#8696ac'}];for(const r of t.status_codes||[]){let g=Math.floor(r.status/100)-2;let i=g>=0&&g<=3?g:4;buckets[i].v+=r.count}let total=buckets.reduce((s,b)=>s+b.v,0);$('totalResponses').textContent=fmt(total);let pos=0,grads=[];for(const b of buckets){let end=pos+(total?b.v/total*100:0);if(end>pos)grads.push(`${b.c} ${pos.toFixed(2)}% ${end.toFixed(2)}%`);pos=end}$('donut').style.background=grads.length?'conic-gradient('+grads.join(',')+')':'#284254';let lg=$('statusLegend');lg.replaceChildren();for(const b of buckets.slice(0,4)){let rr=el('div','row');let name=el('span');let dot=el('span','dot');dot.style.background=b.c;name.append(dot,document.createTextNode(b.name));let n=el('strong','',fmt(b.v));rr.append(name,n);lg.append(rr)}}
@@ -489,9 +498,9 @@ function homepageRender(d){
 }
 function render(d){data=d;let t=d.traffic||{};const versionText=$('netsecInstalledVersion');if(versionText&&/^1\.[0-9]+\.[0-9]+$/.test(d.version||''))versionText.textContent='v'+String(d.version||'unknown');$('headline').textContent=(d.host||'NetSec')+' / Overview';$('updated').textContent='Updated '+date(d.generated_at)+(d.cache_state==='refreshing'?' · Cached sample; refreshing in background · ':' · 30-second refresh · ')+fmt(t.log_files_readable)+' readable log file(s)';$('requests').textContent=fmt(t.requests);$('unique').textContent=fmt(t.unique_ips);$('probes').textContent=fmt(t.probe_like_requests);$('errors').textContent=fmt(t.http_5xx);$('alerts').textContent=fmt(d.crowdsec?.alerts?.length||0);$('errorRate').textContent=(t.requests?(100*t.http_5xx/t.requests).toFixed(2):'0.00')+'% of requests';risk(d);homepageRender(d);aiInsights(d);intelRender(d);chart();responseProfile(t);map(d);lower(d);let warnings=[...(t.log_errors||[])];if(warnings.length){$('errorBanner').textContent='Some log files were not readable: '+warnings.slice(0,4).join(' · ')+(warnings.length>4?' (more omitted)':'');$('errorBanner').classList.add('show')}else $('errorBanner').classList.remove('show')}
 let refreshInFlight=null,refreshScope=null,refreshSerial=0;
-function refresh(){const scope=intelScope;if(refreshInFlight&&refreshScope===scope)return refreshInFlight;const seq=++refreshSerial;refreshScope=scope;refreshInFlight=refreshStatus(scope,seq).finally(()=>{if(seq===refreshSerial)refreshInFlight=null;});return refreshInFlight;}
-async function refreshStatus(scope,seq){try{const r=await fetch('/api/status?scope='+scope,{cache:'no-store'});if(!r.ok)throw new Error('API returned HTTP '+r.status);const d=await r.json();if(d.error)throw new Error(d.error);if(seq!==refreshSerial)return;$('pulse').classList.remove('down');$('engineSide').textContent=d.cache_state==='refreshing'?'REFRESHING':'MONITORING';render(d)}catch(e){if(seq!==refreshSerial)return;$('pulse').classList.add('down');$('engineSide').textContent='FEED ERROR';$('errorBanner').textContent='Monitoring feed unavailable: '+e.message;$('errorBanner').classList.add('show');$('updated').textContent='Unable to update. Previously loaded figures may be stale.'}}
-for(const p of [24,7,14])$('period'+p).addEventListener('click',()=>{period=p;for(const n of [24,7,14])$('period'+n).classList.toggle('active',n===p);chart()});
+function refresh(){const scope=intelScope,key=scope+'|'+globalPeriod;if(refreshInFlight&&refreshScope===key)return refreshInFlight;const seq=++refreshSerial;refreshScope=key;refreshInFlight=refreshStatus(scope,seq,globalPeriod).finally(()=>{if(seq===refreshSerial)refreshInFlight=null;});return refreshInFlight;}
+async function refreshStatus(scope,seq,selected){try{const r=await fetch('/api/status?scope='+scope+'&window='+selected,{cache:'no-store'});if(!r.ok)throw new Error('API returned HTTP '+r.status);const d=await r.json();if(d.error)throw new Error(d.error);if(seq!==refreshSerial)return;$('pulse').classList.remove('down');$('engineSide').textContent=d.cache_state==='refreshing'?'REFRESHING':'MONITORING';render(d)}catch(e){if(seq!==refreshSerial)return;$('pulse').classList.add('down');$('engineSide').textContent='FEED ERROR';$('errorBanner').textContent='Monitoring feed unavailable: '+e.message;$('errorBanner').classList.add('show');$('updated').textContent='Unable to update. Previously loaded figures may be stale.'}}
+for(const p of [24,7,14])$('period'+p).style.display='none';
 for(const b of document.querySelectorAll('[data-filter]'))b.addEventListener('click',()=>{filter=b.dataset.filter;for(const a of document.querySelectorAll('[data-filter]'))a.classList.toggle('active',a===b);logs()});
 for(const mode of ['unknown','all'])$('scope'+(mode==='unknown'?'Unknown':'All')).addEventListener('click',()=>{
  intelScope=mode;
@@ -504,7 +513,7 @@ $('csvBtn').addEventListener('click',()=>{if(!data)return;const arr=(data.traffi
 /* NetSec v3.2 manual Jimmy refresh. Token remains in memory only. */
 let netsecManualInFlight=false;
 function aiRefreshMessage(message){
-  const n=$('aiRefreshFeedback');if(n)n.textContent=message;
+  const n=$('aiRefreshFeedback');if(n)n.textContent=message;const g=$('globalPeriodStatus');if(g)g.textContent=message;
 }
 function aiShowState(a){
   const old=a?.last_attempt||{},has=a?.state==='ready'||a?.state==='stale';
@@ -517,7 +526,7 @@ function aiShowState(a){
   $('aiConfidence').textContent=has?('Model: '+(a.model||'Jimmy')+' · Confidence: '+(a.confidence||'unknown')):
     'The independent traffic stoplight remains operational.';
   $('aiSummary').textContent=a?.summary||'No completed AI assessment.';
-  $('aiUpdated').textContent=a?.updated_at?'ANALYZED '+date(a.updated_at):'NOT RUN YET';
+  $('aiUpdated').textContent=a?.updated_at?'ANALYZED '+date(a.updated_at)+' · '+(a.window||'24h'):'AWAITING '+globalPeriod;
   for(const [target,values] of [['aiObservations',has?a.observations:[]],['aiActions',has?a.recommended_actions:[]]]){
     const node=$(target);node.replaceChildren();
     if(!Array.isArray(values)||!values.length){node.append(el('li','','No items to display'));continue}
@@ -525,22 +534,24 @@ function aiShowState(a){
   }
   const err=old.state==='error'&&old.error?('Last attempt failed: '+old.error):'';
   if(err&&!netsecManualInFlight)aiRefreshMessage(err+' · Last valid assessment retained.');
-  else if(!netsecManualInFlight&&old.state==='ready')aiRefreshMessage('Last AI run completed successfully.');
+  else if(!netsecManualInFlight&&a?.state==='ready'&&old.state==='ready')aiRefreshMessage('Last AI run completed successfully.');
 }
 async function aiForceRefresh(){
   const button=$('aiForceRefresh');
-  if(netsecManualInFlight)return;
+  if(netsecManualInFlight){clearTimeout(periodTimer);periodTimer=setTimeout(aiForceRefresh,3000);return;}
+  const requested=globalPeriod;
   let queuedAt=Date.now();
   button.disabled=true;
   netsecManualInFlight=true;
   button.textContent='Requesting…';
   aiRefreshMessage('Submitting an authenticated analysis request…');
   try{
-    const r=await fetch('/api/ai/refresh',{
+    const r=await fetch('/api/ai/refresh?window='+requested,{
       method:'POST',cache:'no-store',credentials:'same-origin',
       headers:{'X-NetSec-Action':'dashboard'}
     });
     const response=await r.json();
+    if(r.status===409||r.status===429){aiRefreshMessage('Jimmy busy; latest selected period will be retried.');clearTimeout(periodTimer);periodTimer=setTimeout(aiForceRefresh,10000);return;}
     if(!r.ok||!response.ok)throw new Error(response.error||('HTTP '+r.status));
     queuedAt=Date.parse(response.queued_at)||Date.now();
     button.textContent='Jimmy analyzing…';
@@ -548,12 +559,12 @@ async function aiForceRefresh(){
     let complete=false;
     for(let i=0;i<270;i++){
       await new Promise(resolve=>setTimeout(resolve,3000));
-      const sr=await fetch('/api/ai/refresh-state',{cache:'no-store',credentials:'same-origin'});
+      const sr=await fetch('/api/ai/refresh-state?window='+requested,{cache:'no-store',credentials:'same-origin'});
       if(!sr.ok)throw new Error('Unable to read AI run status (HTTP '+sr.status+')');
       const s=await sr.json();
-      if(s.ai)aiShowState(s.ai);
+      if(s.ai&&requested===globalPeriod)aiShowState(s.ai);
       const at=Date.parse(s.last_attempt?.at||'')||0;
-      if(at>=queuedAt-1000 && !s.busy && ['ready','error'].includes(s.last_attempt?.state)){
+      if(at>=queuedAt-1000 && !s.busy && ['ready','error'].includes(s.last_attempt?.state) && (s.last_attempt?.state==='error'||s.latest_window===requested)){
         complete=true;
         aiRefreshMessage(s.last_attempt.state==='ready'?
           'Jimmy finished the new assessment.':
@@ -592,7 +603,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
   const legacyTabs={overview:'command',traffic:'intel',geography:'intel',events:'investigate',connections:'intel',infrastructure:'health'};
   const resolveTab=key=>Object.hasOwn(hubTitles,key)?key:Object.hasOwn(legacyTabs,key)?legacyTabs[key]:null;
   let activeHub='command';
-  let connWindow='24h',connScope='all',connSearch='',connSuspicious=false;
+  let connWindow=globalPeriod,connScope='all',connSearch='',connSuspicious=false;
   let connData=null,connFetching=false,connSerial=0,connFetchedAt=0;
   let expandedIP=null;
 
@@ -617,10 +628,10 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
     const command=tabs.command;
     command.innerHTML=`<div class="hub-sectionhead"><div><div class="hub-kicker">Operations / Live telemetry</div><h2>Operational overview</h2></div><button type="button" class="btn" id="hubOpenConnections">◎ Inspect source IPs</button></div>
       <div id="missionStatus"></div><section class="hub-ribbon overview-activity" aria-label="Live security signals">
-        <div class="hub-ribbon-card"><small>HTTP requests / 24h</small><strong id="hubRequests">—</strong><span>Current traffic scope</span></div>
-        <div class="hub-ribbon-card"><small>Unique source IPs</small><strong id="hubSources">—</strong><span>Observed / 24h</span></div>
+        <div class="hub-ribbon-card"><small data-global-period-label="HTTP requests / {period}">HTTP requests / 24h</small><strong id="hubRequests">—</strong><span>Current traffic scope</span></div>
+        <div class="hub-ribbon-card"><small>Unique source IPs</small><strong id="hubSources">—</strong><span data-global-period-label="Observed / {period}">Observed / 24h</span></div>
         <div class="hub-ribbon-card"><small>HTTP 401 + 403</small><strong id="hubDenied">—</strong><span>Auth challenges or denials</span></div>
-        <div class="hub-ribbon-card"><small>Probe-like requests / 24h</small><strong id="overviewProbes">—</strong><span>Heuristic path matches</span><span id="hubServices" hidden></span><span id="hubServiceCaption" hidden></span></div>
+        <div class="hub-ribbon-card"><small data-global-period-label="Probe-like requests / {period}">Probe-like requests / 24h</small><strong id="overviewProbes">—</strong><span>Heuristic path matches</span><span id="hubServices" hidden></span><span id="hubServiceCaption" hidden></span></div>
       </section><div id="overviewDetails"></div>
       <p class="subtle tiny" id="jimmyCommandSummary">Jimmy: waiting for assessment</p>`;
     const sections={
@@ -717,6 +728,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
     if(key==='intel'&&(connData===null||Date.now()-connFetchedAt>90000))loadConnections();
   }
   function hubUpdate(d){
+    syncPeriodLabels();
     const t=d.traffic||{};
     H('hubRequests').textContent=fmtH(t.requests);
     H('hubSources').textContent=fmtH(t.unique_ips);
@@ -733,7 +745,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
   function initConnections(target){
     target.innerHTML=`
       <div class="hub-titleline"><div><div class="hub-kicker">Connections / Observable outcomes</div><h2>Who connected, and what did Nginx return?</h2>
-        <p>Compare IP responses across 1 hour, 24 hours and 7 days. HTTP 2xx means a response was served—not a successful login or intrusion.</p></div>
+        <p>Compare IP responses across 1 hour, 24 hours, 7 days and 14 days. HTTP 2xx means a response was served—not a successful login or intrusion.</p></div>
         <span class="tag" id="hubConnAge">AWAITING DATA</span></div>
       <div class="hub-controlbar">
         <div class="hub-chips" aria-label="Detailed analysis window" id="hubConnPeriods">
@@ -746,7 +758,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
         <input class="search" id="hubConnSearch" type="search" placeholder="Filter source IP or country…" aria-label="Filter connections">
         <button class="btn" type="button" id="hubConnRefresh">↻ Refresh</button>
       </div>
-      <section class="hub-time-grid" id="hubConnTimeCards" aria-label="HTTP 2xx across three windows"></section>
+      <section class="hub-time-grid" id="hubConnTimeCards" aria-label="HTTP 2xx across four windows"></section>
       <div class="hub-conn-grid">
         <article class="panel"><div class="panelhead"><div><h2>HTTP response outcomes</h2><p class="subtle tiny">Selected time range · all visible IPs</p></div><span class="tag" id="hubConnTotal">—</span></div>
           <div class="hub-outcome"><div class="hub-donut" id="hubConnDonut"><span><strong id="hubConnDonutVal">—</strong>total requests</span></div>
@@ -758,13 +770,13 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
       <article class="panel"><div class="panelhead"><div><h2>Source IP outcomes</h2><p class="subtle tiny" id="hubConnCount">Loading…</p></div><span class="tag" id="hubConnWarnings">OBSERVED TRAFFIC</span></div>
         <p class="hub-note">Each time column shows <b>2xx HTTP responses / total requests</b>. Blue bars are the share of requests that received 2xx—not evidence of a successful exploit. Yellow <b>REVIEW 2XX</b> means a probe-like path received a 2xx response and warrants inspection. 401/403 are auth challenges/denials, not necessarily CrowdSec bans.</p>
         <div class="table-scroll" style="max-height:550px"><table class="hub-table"><thead><tr>
-          <th>Source IP</th><th>Classification</th><th>1 hour</th><th>24 hours</th><th>7 days</th><th>Selected outcome</th><th>Last observed</th>
+          <th>Source IP</th><th>Classification</th><th>1 hour</th><th>24 hours</th><th>7 days</th><th>14 days</th><th>Selected outcome</th><th>Last observed</th>
         </tr></thead><tbody id="hubConnRows"></tbody></table></div>
         <div id="hubConnDetail" class="hub-detail" aria-live="polite"></div>
         <p class="hub-note" id="hubConnCoverage"></p>
       </article>`;
     for(const b of document.querySelectorAll('#hubConnPeriods [data-window]')){
-      b.addEventListener('click',()=>{connWindow=b.dataset.window;expandedIP=null;loadConnections();});
+      b.style.display='none';
     }
     for(const b of document.querySelectorAll('#hubConnScopes [data-scope]')){
       b.addEventListener('click',()=>{connScope=b.dataset.scope;expandedIP=null;loadConnections();});
@@ -772,6 +784,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
     H('hubConnSearch').addEventListener('input',e=>{connSearch=e.target.value.trim().toLowerCase();renderConnections();});
     H('hubConnSuspects').addEventListener('click',()=>{connSuspicious=!connSuspicious;H('hubConnSuspects').classList.toggle('active',connSuspicious);renderConnections();});
     H('hubConnRefresh').addEventListener('click',()=>loadConnections());
+    document.addEventListener('netsec:period',e=>{connWindow=e.detail;expandedIP=null;connData=null;connFetchedAt=0;connSerial++;connFetching=false;if(activeHub==='intel')loadConnections();});
   }
 
   async function loadConnections(){
@@ -831,7 +844,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
     for(const b of document.querySelectorAll('#hubConnPeriods [data-window]'))b.classList.toggle('active',b.dataset.window===windowKey);
     for(const b of document.querySelectorAll('#hubConnScopes [data-scope]'))b.classList.toggle('active',b.dataset.scope===d.scope);
     const cards=H('hubConnTimeCards');cards.replaceChildren();
-    for(const [name,label] of [['1h','LAST HOUR'],['24h','LAST 24 HOURS'],['7d','LAST 7 DAYS']]){
+    for(const [name,label] of [['1h','LAST HOUR'],['24h','LAST 24 HOURS'],['7d','LAST 7 DAYS'],['14d','LAST 14 DAYS']]){
       const counts=summaries[name]||{},served=numH(counts,'http_2xx'),totalC=numH(counts,'requests');
       const card=makeH('div','hub-timecard'+(name===windowKey?' active':''));
       const top=makeH('small','',label),nums=makeH('div','hub-time-number');
@@ -887,7 +900,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
       outcome.append(readable);
       const last=makeH('td','subtle tiny');
       const time=new Date(r.last_seen);last.textContent=Number.isNaN(time.getTime())?'—':time.toLocaleString();
-      tr.append(ipcell,classification,tdTimeH(r.windows?.['1h']),tdTimeH(r.windows?.['24h']),tdTimeH(r.windows?.['7d']),outcome,last);
+      tr.append(ipcell,classification,tdTimeH(r.windows?.['1h']),tdTimeH(r.windows?.['24h']),tdTimeH(r.windows?.['7d']),tdTimeH(r.windows?.['14d']),outcome,last);
       body.append(tr);
     }
     H('hubConnCount').textContent='Showing '+fmtH(rows.length)+' IPs of '+fmtH(d.matching_ips)+' with traffic in '+windowKey+' · '+(d.scope==='all'?'all sources':d.scope+' sources');
@@ -1180,7 +1193,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
   const mk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=String(text);return e;};
   const intel=byId('intelSection'),cmd=byId('hub-tab-command');
   if(!intel||!cmd||!byId('aiForceRefresh'))return;
-  let offset=0,filter='all',sort='requests_desc',windowKey='24h',term='',busy=false,loadedAt=0,requestSerial=0;
+  let offset=0,filter='all',sort='requests_desc',windowKey=globalPeriod,term='',busy=false,loadedAt=0,requestSerial=0;
   let lastData=null;
 
   const oldPrompt=byId('aiRefreshFeedback');
@@ -1198,7 +1211,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
   };
   options('v38Sort', [['requests_desc','Most traffic first'],['requests_asc','Least traffic first'],['suspicion_desc','Most suspicious first'],['unclassified','Unclassified first'],['last_seen','Most recently seen']],v=>{sort=v;offset=0;load();});
   options('v38Filter', [['all','All IPs'],['trusted','My trusted IPs'],['unreviewed','Awaiting Jimmy'],['ai_labeled','AI-classified'],['manual','Manually classified'],['suspicious','Suspicious evidence'],['low_volume','Under 100 requests']],v=>{filter=v;offset=0;load();});
-  options('v38Window', [['24h','Last 24 hours'],['1h','Last hour'],['7d','Last 7 days']],v=>{windowKey=v;offset=0;load();});
+  document.addEventListener('netsec:period',e=>{windowKey=e.detail;offset=0;loadedAt=0;requestSerial++;busy=false;if(isViewing())load();});
   const search=mk('input');search.type='search';search.placeholder='Search IP or manual label';
   search.setAttribute('aria-label','Search source addresses and labels');
   let searchSerial=0;
