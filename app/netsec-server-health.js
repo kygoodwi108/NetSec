@@ -70,7 +70,7 @@ function render(d){
  if(d.firewall_events?.counts)kv(np,Object.entries(d.firewall_events.counts));
  const pp=panel('NetSec performance','Process-local counters reset on restart. P95 covers status API computation/serialization only, not browser rendering.');
  const cache=rt.parsed_cache||{};
- kv(pp,[['Dashboard sample age (s)',rt.snapshot_age_seconds],['Parsed cache hits',cache.hits],['Parsed cache misses',cache.misses],['Cached rows',cache.cached_rows],['Cached files',cache.cached_files],['Status API samples',rt.status_api_samples],['Status API p95 (ms)',rt.status_api_p95_ms]]);
+ kv(pp,[['Dashboard sample age (s)',rt.snapshot_age_seconds],['Parsed cache hits',cache.hits],['Parsed cache misses',cache.misses],['Cached rows',cache.cached_rows],['Cached files',cache.cached_files],['Status API samples',rt.status_api_samples],['Status API p95 (ms)',rt.status_api_p95_ms],['CrowdSec enforcement feed',rt.crowdsec?.enforcement_state],['CrowdSec decision sample',rt.crowdsec?.decision_sample_count],['CrowdSec alert sample',rt.crowdsec?.alert_sample_count]]);
  const ep=panel('Incident and configuration history','Bounded event records retained across reboot; grouped faults can represent one incident.');
  table(ep,['UTC time','Event'],(d.events||[]).slice(-60).reverse().map(x=>[ts(x.time),x.kind.replaceAll('_',' ')]));
  table(ep,['UTC time','Configuration','Before','After'],(d.changes||[]).slice(-30).reverse().map(x=>[ts(x.time),x.field==='boot'?'Reboot / boot ID':x.field,Array.isArray(x.before)?x.before.join(', '):x.field==='boot'?'Previous boot':x.before,Array.isArray(x.after)?x.after.join(', '):x.field==='boot'?'New boot':x.after]));

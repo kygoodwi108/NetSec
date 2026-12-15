@@ -5,6 +5,7 @@ import time
 
 PATH=Path('/etc/netsec-health/latest.json')
 AI_PATH=Path('/var/lib/server-status/ai/health-latest.json')
+RUNTIME_PATH=Path('/var/lib/server-status/health-runtime.json')
 MAX_BYTES=1024*1024
 SEVERE={'kernel_fault','machine_check','gpu_fault','storage_fault','lockup'}
 
@@ -47,6 +48,9 @@ def snapshot(path=None,now=None):
         if m.get('MemTotal') and m.get('MemAvailable') is not None and m['MemAvailable']/m['MemTotal']<.08:
             finding('amber','memory_pressure','Less than 8% host memory available.')
     if current and slow_current:
+        if any(disk.get('smart_state')=='unavailable' for disk in slow.get('disks') or []):
+            coverage['disks']='partial'
+        if (slow.get('hardware') or {}).get('dimms') is None:coverage['hardware']='partial'
         hw=slow.get('hardware') or {};dimms=hw.get('dimms') or []
         if len(dimms)==4 and '5700X' in (hw.get('cpu_model') or ''):
             ranks=[x.get('rank') for x in dimms]
@@ -91,7 +95,8 @@ def snapshot(path=None,now=None):
 def for_model(d):
     """Compact evidence; strip guest names, rule addresses, serials and raw logs."""
     f=d.get('fast') or {};s=d.get('slow') or {};hw=s.get('hardware') or {}
-    return {'state':d.get('state'),'severity':d.get('severity'),'generated_at':d.get('generated_at'),
+    runtime=runtime_sample()
+    return {'state':d.get('state'),'severity':d.get('severity'),'generated_at':d.get('generated_at'),'netsec_runtime':runtime,
             'coverage':d.get('coverage',{}),'findings':d.get('findings',[])[:12],
             'memory':f.get('memory'),'taint':f.get('taint'),'load':f.get('load'),'cpu':hw.get('cpu_model'),
             'kernel':hw.get('kernel'),'dimms':[{k:x.get(k) for k in ('gb','rank','mt_s','voltage','part')} for x in (hw.get('dimms') or [])[:16]],
@@ -104,6 +109,11 @@ def for_model(d):
             'events':[{k:x.get(k) for k in ('time','kind')} for x in d.get('events',[])[-12:]],
             'changes':[x for x in d.get('changes',[]) if x.get('field')!='boot'][-8:],
             'limitations':d.get('limitations',[])}
+
+def runtime_sample():
+    data=load(RUNTIME_PATH)
+    if not data or not isinstance(data.get('time'),int) or not 0<=int(time.time())-data['time']<=240:return {'state':'unavailable_or_stale'}
+    return data
 
 def page():
     d=snapshot()

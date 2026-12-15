@@ -47,6 +47,17 @@ class Health(unittest.TestCase):
         self.assertEqual(self.sample()['severity'],'amber')
         for x in self.d['slow']['hardware']['dimms']:x['mt_s']=2667
         self.assertEqual(self.sample()['severity'],'green')
+    def test_igmp_and_ssh_classification(self):
+        import netsec_firewall as F
+        rows=[F.event('ufw_block',self.now,'192.168.2.1','224.0.0.1','2'),
+              F.event('ssh_accepted',self.now,'192.168.2.9'),
+              F.event('ssh_failed',self.now,'8.8.8.8')]
+        out=F.summarize(rows,self.now)
+        self.assertEqual(out['counts']['ufw_block'],1)
+        self.assertEqual(out['counts']['routine_igmp_candidates'],1)
+        self.assertNotIn('192.168.2.1',[x['ip'] for x in out['top_sources']])
+        self.assertEqual(out['counts']['ssh_accepted_non_global'],1)
+        self.assertEqual(out['counts']['ssh_failed_global'],1)
     def test_cache_stats(self):
         self.p.write_text('one')
         c=ParsedLogCache()

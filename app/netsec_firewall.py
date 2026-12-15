@@ -15,7 +15,7 @@ KINDS = ('ufw_block', 'ssh_failed', 'ssh_accepted')
 NOTE = ('Sampled logged events, not all packets or connections. UFW may rate-limit logs; '
         'a block is not a compromise, an SSH acceptance is not proof of unauthorized access. '
         'SSH failures are authentication events, not unique login attempts. '
-        'IP overlap is not proof of the same actor or session.')
+        'IP overlap is not proof of the same actor or session. Local RFC1918 IGMP to 224.0.0.1 is routine multicast-compatible noise, retained in total blocks but omitted from source rankings. Global SSH address is not proof of an external interface or compromise.')
 
 def ip(value):
     try:
@@ -53,6 +53,7 @@ def parse_record(record, stream):
         if not source:
             return None
         proto = fields.get('PROTO', '').upper()
+        if proto=='2':proto='IGMP'
         if not re.fullmatch(r'[A-Z0-9]{1,12}', proto):
             proto = None
         return event('ufw_block', when, source, ip(fields.get('DST')), proto, port(fields.get('DPT')))
@@ -75,7 +76,13 @@ def _valid(raw, now):
     proto = raw.get('protocol')
     if not isinstance(proto, str) or not re.fullmatch(r'[A-Z0-9]{1,12}', proto):
         proto = None
+    if proto=='2':proto='IGMP'
     return event(raw['kind'], when, source, ip(raw.get('destination')), proto, port(raw.get('port')))
+
+def local_igmp(row):
+    if row['kind']!='ufw_block' or row['protocol']!='IGMP' or row['destination']!='224.0.0.1':return False
+    src=ipaddress.ip_address(row['ip'])
+    return any(src in net for net in (ipaddress.ip_network('10.0.0.0/8'),ipaddress.ip_network('172.16.0.0/12'),ipaddress.ip_network('192.168.0.0/16')))
 
 def summarize(rows, now):
     counters = collections.Counter()
@@ -94,6 +101,15 @@ def summarize(rows, now):
         recent = row['time'] >= now - 900
         if recent:
             counters[kind + '_15m'] += 1
+        if local_igmp(row):
+            counters['routine_igmp_candidates']+=1
+            if recent:counters['routine_igmp_candidates_15m']+=1
+            # Keep the raw event and total block count; exclude this narrow
+            # local multicast pattern from suspicious-source rankings.
+            continue
+        if kind.startswith('ssh_'):
+            addr=ipaddress.ip_address(source)
+            counters[kind+('_global' if addr.is_global else '_non_global')]+=1
         s = sources.setdefault(source, {'ip': source, 'ufw_block': 0, 'ssh_failed': 0,
                                         'ssh_accepted': 0, 'last_seen': 0})
         s[kind] += 1
@@ -113,7 +129,7 @@ def summarize(rows, now):
     repeated = [{'ip': source, 'failed': count, 'accepted': recent_accepts[source]}
                 for source, count in recent_failures.most_common() if count >= 5]
     top = sorted(sources.values(), key=lambda row: (-sum(row[k] for k in KINDS), row['ip']))
-    return {'counts': {k: counters[k] for k in KINDS + tuple(k + '_15m' for k in KINDS)},
+    return {'counts': {k: counters[k] for k in KINDS + tuple(k + '_15m' for k in KINDS) + ('routine_igmp_candidates','routine_igmp_candidates_15m','ssh_failed_global','ssh_failed_non_global','ssh_accepted_global','ssh_accepted_non_global')},
             'unique_sources': len(sources), 'top_sources': top[:30],
             'top_ports': [{'protocol': key[0], 'port': key[1], 'count': n}
                           for key, n in ports.most_common(20)],

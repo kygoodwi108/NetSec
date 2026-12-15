@@ -21,6 +21,7 @@ from pathlib import Path
 import re
 import sqlite3
 import threading
+import tempfile
 import time
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -431,12 +432,48 @@ def snapshot(scope='unknown',allow_stale=False):
     return focused
 
 
+def health_runtime():
+    with DATA_LOCK:
+        data={'snapshot_age_seconds':round(time.monotonic()-CACHE['at'],1) if CACHE['value'] is not None else None}
+        cached=(CACHE['value'] or {}).get('all') or {}
+        services=[{'name':str(v.get('name',''))[:100],'status':v.get('status'),'latency_ms':v.get('latency_ms')} for v in (cached.get('services') or [])[:80]]
+        cs=cached.get('crowdsec') or {}
+    data['parsed_cache']=PARSED_LOGS.stats()
+    with PERF_LOCK:
+        samples=list(PERF_SAMPLES)
+    data['status_api_samples']=len(samples)
+    data['status_api_p95_ms']=round(sorted(samples)[max(0,(95*len(samples)+99)//100-1)],1) if samples else None
+    data['time']=int(time.time())
+    data['state']='ready'
+    # No service hostnames, URLs, IPs or raw events in the model runtime file.
+    data['services']={'total':len(services),'down':sum(x['status']=='down' for x in services),
+                      'max_latency_ms':max((x['latency_ms'] for x in services if isinstance(x['latency_ms'],(int,float))),default=None)}
+    enforcement=NI.read_enforcement()
+    data['crowdsec']={'enforcement_state':enforcement.get('state'),
+                      'decision_sample_count':len(enforcement.get('decisions') or []),
+                      'alert_sample_count':len(cs.get('alerts') or [])}
+    return data,services
+
+def export_health_runtime():
+    data,_=health_runtime()
+    path=HEALTH.RUNTIME_PATH
+    fd,tmp=tempfile.mkstemp(dir=path.parent,prefix='.health-runtime-')
+    try:
+        with os.fdopen(fd,'w') as f:json.dump(data,f,separators=(',',':'))
+        os.replace(tmp,path)
+    finally:
+        if os.path.exists(tmp):os.unlink(tmp)
+
 def warm_snapshots():
     """Warm server-side snapshots independently of browser navigation."""
+    health_at=0
     while True:
         try:
             refresh_snapshot()
             NC.cached_stats(_files,_parsed_lines,_parsed_identity)
+            if time.monotonic()-health_at>=60:
+                health_at=time.monotonic()
+                export_health_runtime()
         except Exception as exc:
             print('NetSec background refresh:',type(exc).__name__,flush=True)
         time.sleep(5)
@@ -462,16 +499,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/integrations/server-health':
             if not NPA.require(self,write=False):return
             result=HEALTH.page()
-            with DATA_LOCK:
-                result['netsec_runtime']={'snapshot_age_seconds':round(time.monotonic()-CACHE['at'],1) if CACHE['value'] is not None else None}
-                # Reuse existing independently sampled checks; never cause a fresh dashboard scan.
-                cached=(CACHE['value'] or {}).get('all') or {}
-                result['service_checks']=[{'name':str(v.get('name',''))[:100],'status':v.get('status'),'latency_ms':v.get('latency_ms')} for v in (cached.get('services') or [])[:80]]
-            result['netsec_runtime']['parsed_cache']=PARSED_LOGS.stats()
-            with PERF_LOCK:
-                samples=list(PERF_SAMPLES)
-            result['netsec_runtime']['status_api_samples']=len(samples)
-            result['netsec_runtime']['status_api_p95_ms']=round(sorted(samples)[max(0,(95*len(samples)+99)//100-1)],1) if samples else None
+            result['netsec_runtime'],result['service_checks']=health_runtime()
             result['firewall_events']=FW.for_model(FW.snapshot())
             result['host_security']=HS.for_model(HS.snapshot())
             return JAPI.send(self,200,result)

@@ -265,7 +265,7 @@ def collect(previous,now,node):
           'taint':int(taint) if taint is not None else None,'boot':clean(boot),
           'gpu':gpu(),'guests':guests(node),'kernel_events':kernel_events(),'thermals':thermals()}
     slow=previous.get('slow',{})
-    if not slow or now-slow.get('time',0)>=900:
+    if not slow or now-slow.get('time',0)>=900 or previous.get('fast',{}).get('boot')!=boot:
         slow={'time':now,'hardware':hardware(),'disks':disks(),'lvm':volumes(),'zfs':zfs(),
               'backup':backup_inventory(),'firewall':firewall(),'vpn':vpn(),'tasks':task_state(node),'services':services()}
     history=previous.get('history',[])
