@@ -600,7 +600,9 @@ class Handler(BaseHTTPRequestHandler):
                 b = f.read()
             if name in ('index.html','manifest.webmanifest'):
                 safe_name = html.escape(ASSISTANT_NAME)
-                b = b.decode('utf8').replace('Jimmy', safe_name).replace('JIMMY', safe_name.upper()).encode('utf8')
+                version=installed_version()
+                label='v'+version if version!='unknown' else 'version unavailable'
+                b = b.decode('utf8').replace('Jimmy', safe_name).replace('JIMMY', safe_name.upper()).replace('__NETSEC_RELEASE_LABEL__',label).encode('utf8')
             # Private HTTP cache only for fixed assets; no telemetry, HTML or worker cache.
             if name.endswith(('.js','.css','.svg','.png')) and name!='sw.js':
                 etag='"'+hashlib.sha256(b).hexdigest()+'"'

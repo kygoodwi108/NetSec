@@ -1,3 +1,10 @@
+# v1.7.1 — Infrastructure mobile and telemetry refinement
+
+- Responsive resource cards and utilization meters for host, GPU, guest and drive inventory; expandable technical details, responsive tables, and labeled telemetry coverage.
+- Plot actual memory, CPU and temperature histories including singleton points and gaps; preserve previous history.
+- Explicit missing collector messages and server-provided release label with live footer refresh.
+- Host collector revision 2: initial CPU baseline, bounded temperature history, SATA command/link warnings and drive mapping, EXT4 mount-protection warnings, SMART diagnostics. Requires reviewed host exporter update.
+
 # v1.7.0 — BROKEN ARROW / Domain Intelligence
 
 - Separate Defense, Infrastructure, Services, Intelligence and Investigations model calls, followed by a summary-only command synthesis. Failures remain explicit.

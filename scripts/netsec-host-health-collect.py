@@ -16,7 +16,7 @@ import time
 STATE=Path('/var/lib/netsec-host-health')
 CAP=1024*1024
 SAFE=re.compile(r'^[A-Za-z0-9_.:+ /()-]{1,100}$')
-FAULT=re.compile(r'Oops:|BUG:|general protection fault|Hardware Error|NVRM: Xid|I/O error|nvme.*(?:reset|timeout)|soft lockup|hard lockup|Out of memory|WARNING:.*(?:kernel/|at )',re.I)
+FAULT=re.compile(r'Oops:|BUG:|general protection fault|Hardware Error|NVRM: Xid|I/O error|nvme.*(?:reset|timeout)|ata\d+(?:\.\d+)?:.*(?:failed command|hard resetting link|soft resetting link|exception.*frozen)|ext4_multi_mount_protect|soft lockup|hard lockup|Out of memory|WARNING:.*(?:kernel/|at )',re.I)
 
 def clean(v):
     s=str(v or '')[:100]
@@ -111,6 +111,28 @@ def gpu():
         if len(f)==7:out.append(dict(name=clean(f[0]),temp_c=num(f[1]),util_pct=num(f[2]),vram_mib=num(f[3]),total_mib=num(f[4]),watts=num(f[5]),driver=clean(f[6])))
     return out
 
+def ata_port(name):
+    try:
+        target=str((Path('/sys/block')/name/'device').resolve(strict=True))
+        match=re.search(r'/(ata\d+)(?:/|$)',target)
+        return match[1] if match else None
+    except OSError:return None
+
+def temperature_sample(fast,slow):
+    # Stable sensor labels; retain only bounded numeric readings. No serials.
+    result=[]
+    for row in (fast.get('thermals') or [])[:8]:
+        if row.get('c') is not None:
+            result.append({'name':str(row.get('sensor') or 'sensor')+' / '+str(row.get('label') or 'temperature'),'c':row['c']})
+    for i,row in enumerate((fast.get('gpu') or [])[:4]):
+        if row.get('temp_c') is not None:result.append({'name':'GPU '+str(i)+' / '+str(row.get('name') or 'GPU'),'c':row['temp_c']})
+    # Disk temperatures are only resampled in the slow collector. Avoid
+    # duplicating an old reading as a new temperature observation.
+    if slow.get('time')==fast.get('sample_time'):
+        for row in (slow.get('disks') or [])[:4]:
+            if row.get('temp_c') is not None:result.append({'name':'Drive '+str(row.get('device')),'c':row['temp_c']})
+    return result[:16]
+
 def disks():
     obj=jrun('lsblk','-J','-d','-o','NAME,TYPE,SIZE,MODEL','-b')
     if not isinstance(obj,dict):return None
@@ -120,7 +142,11 @@ def disks():
         if d.get('type')!='disk' or not re.fullmatch(r'(?:sd[a-z]+|nvme\d+n\d+|vd[a-z]+|hd[a-z]+)',name):continue
         # smartctl bitmask includes health failures; retain structured output even then.
         a=jrun('smartctl','-a','-j','/dev/'+name,accepted=tuple(range(256)),timeout=12)
-        row={'device':name,'model':clean(d.get('model')),'bytes':num(d.get('size')),'smart_state':'unavailable'}
+        row={'device':name,'model':clean(d.get('model')),'bytes':num(d.get('size')),'smart_state':'unavailable','ata_port':ata_port(name)}
+        if isinstance(a,dict):
+            row['smart_exit_status']=num((a.get('smartctl') or {}).get('exit_status'))
+            if not isinstance(a.get('smart_status'),dict):row['smart_note']='No SMART health verdict returned; check drive/controller support and smartctl exit status.'
+        else:row['smart_note']='SMART command unavailable, timed out or returned invalid JSON.'
         if isinstance(a,dict) and isinstance(a.get('smart_status'),dict):
             row['smart_state']='passed' if a['smart_status'].get('passed') is True else 'failed' if a['smart_status'].get('passed') is False else 'unavailable'
             row['temp_c']=num((a.get('temperature') or {}).get('current'))
@@ -244,12 +270,21 @@ def kernel_events():
                 kind='machine_check'
             elif re.search(r'NVRM: Xid',msg,re.I):kind='gpu_fault'
             elif re.search(r'I/O error|nvme.*(?:reset|timeout)',msg,re.I):kind='storage_fault'
+            elif re.search(r'ata\d+(?:\.\d+)?:',msg,re.I):kind='sata_transport'
+            elif 'ext4_multi_mount_protect' in msg.lower():kind='filesystem_mount_warning'
             elif re.search(r'lockup',msg,re.I):kind='lockup'
             elif re.search(r'Out of memory',msg,re.I):kind='oom'
             else:kind='kernel_warning'
             boot=clean(r.get('_BOOT_ID'))
             sig=hashlib.sha256((str(ts)+kind+msg).encode()).hexdigest()[:16]
-            out.append({'time':ts,'kind':kind,'boot':boot,'id':sig})
+            event={'time':ts,'kind':kind,'boot':boot,'id':sig}
+            if kind=='sata_transport':
+                port=re.search(r'\b(ata\d+)(?:\.\d+)?:',msg,re.I)
+                if port:event['device']=port[1].lower()
+            elif kind=='filesystem_mount_warning':
+                device=re.search(r'\(device ([A-Za-z0-9_-]+)\)',msg)
+                if device:event['device']=device[1]
+            out.append(event)
         except (ValueError,TypeError,KeyError):continue
     return {'events':out,'truncated':len(rows)>512,'window_days':7}
 
@@ -289,8 +324,15 @@ def collect(previous,now,node):
           'gpu':gpu(),'guests':guests(node),'kernel_events':kernel_events(),'thermals':thermals()}
     ticks=cpu_ticks()
     fast['cpu_pct']=cpu_usage(previous.get('cpu_ticks'),ticks) if previous.get('fast',{}).get('boot')==boot else None
+    if fast['cpu_pct'] is None and ticks:
+        # A brief first-run baseline avoids an empty CPU meter. Subsequent
+        # samples use the actual elapsed interval between collector runs.
+        time.sleep(1)
+        later=cpu_ticks()
+        fast['cpu_pct']=cpu_usage(ticks,later)
+        ticks=later or ticks
     slow=previous.get('slow',{})
-    if not slow or now-slow.get('time',0)>=900 or previous.get('fast',{}).get('boot')!=boot:
+    if not slow or now-slow.get('time',0)>=900 or previous.get('fast',{}).get('boot')!=boot or previous.get('collector_revision')!=2:
         slow={'time':now,'hardware':hardware(),'disks':disks(),'lvm':volumes(),'zfs':zfs(),
               'backup':backup_inventory(),'firewall':firewall(),'vpn':vpn(),'tasks':task_state(node),'services':services()}
     history=previous.get('history',[])
@@ -311,8 +353,10 @@ def collect(previous,now,node):
         if key in baseline and baseline[key]!=val:
             changes.append({'time':now,'field':key,'before':baseline[key],'after':val})
         baseline[key]=val
-    if not history or now-history[-1]['time']>=900:history.append(sample)
-    return {'schema':1,'generated_at':now,'fast':fast,'slow':slow,
+    if not history or now-history[-1]['time']>=900 or previous.get('collector_revision')!=2:
+        sample['temperatures']=temperature_sample({**fast,'sample_time':now},slow)
+        history.append(sample)
+    return {'schema':1,'collector_revision':2,'generated_at':now,'fast':fast,'slow':slow,
             'history':history[-288:], 'events':events,'changes':changes[-60:],'baseline':baseline,'cpu_ticks':ticks}
 
 def main():
