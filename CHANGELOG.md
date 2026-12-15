@@ -1,3 +1,8 @@
+## v1.5.3 — Provider-managed model context
+
+- Remove Jimmy's fixed 16,384-token override on interactive and retry requests. Context follows the paired Open WebUI model or provider default, consistent with scheduled and source analysis.
+- Keep existing output limits and bounded telemetry. No model or host changes; no extra context lookup round trips. Add request-level regression coverage.
+
 ## v1.4.4 — PatchMon Command Hub
 
 - Show authenticated host inventory, pending updates, reboot needs and agent reporting in Command Hub and Jimmy. Preserve the standalone hotfix credentials and proxy endpoint during upgrade.

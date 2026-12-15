@@ -4,6 +4,12 @@ NetSec runs and CrowdSec blocks attacks **without** AI. Jimmy requires an existi
 
 This optional design uses a **separate Debian LXC or Linux machine** for model inference; do not try to run a multi-gigabyte Ollama model inside NetSec's 2 GB monitoring container. Provision enough RAM and optionally GPU passthrough according to the model and hardware. This appendix assumes a fresh Debian 12/13 Linux guest under your own administration; GPU installation depends on hardware and is not automated here.
 
+## Context ownership (v1.5.3+)
+
+Configure the preferred context in Open WebUI under Workspace > Models > the paired model > Advanced Parameters (`num_ctx`), or leave it unset to inherit the backend default. NetSec uses the configured model ID (including workspace presets) and does not send a context override on chat, retry, periodic assessment or source-analysis requests. Open WebUI applies the model configuration through its `/api/chat/completions` endpoint. The model's advertised maximum context is not the same as the configured allocation; automatically allocating that maximum could exceed VRAM. NetSec retains bounded evidence and output budgets, which are separate from the context window. No additional model-discovery permissions or API calls are required. For a direct cloud provider, context remains provider-managed.
+
+For verification, run `ollama ps` on the inference host after a Jimmy chat and again after an assessment. Compare the loaded context and GPU offloading. Other applications, chat-specific overrides, concurrent runners and changes to provider settings can still trigger reloads. NetSec does not measure or guarantee the actual allocated context.
+
 ## A. Ollama native systemd service
 
 Inside the new AI Linux guest as root:
