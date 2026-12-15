@@ -33,4 +33,10 @@ class SourceLookup(unittest.TestCase):
         self.assertFalse(API.complete_answer('A long answer that was cut off by the provider after a few lines.','length'))
         self.assertTrue(API.complete_answer('The firewall logged blocked packets; this does not prove intrusion.','stop'))
         self.assertTrue(API.complete_answer('No.','stop'))
+        fragment='**Status:** Online and Ready. I am Jimmy, your read-only NetSec security analyst. I have processed the latest telemetry updates (including the Debian 13 migration context and'
+        self.assertFalse(API.complete_answer(fragment,'stop'))
+        self.assertFalse(API.complete_answer('A long incomplete response without an ending','stop',require_marker=True))
+        self.assertFalse(API.complete_answer('Complete sentence.','stop',require_marker=True))
+        self.assertTrue(API.complete_answer('Complete sentence. '+API.END_MARKER,'stop',require_marker=True))
+        self.assertFalse(API.complete_answer('Complete sentence. '+API.END_MARKER,'length',require_marker=True))
 if __name__=='__main__':unittest.main()
