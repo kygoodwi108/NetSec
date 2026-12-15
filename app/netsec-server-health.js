@@ -51,7 +51,7 @@ function chart(parent,title,rows,accessor,unit,format){
  const block=el('div',null,'health-history-chart');block.append(el('h4',title));
  const valid=rows.map(x=>({time:x.time,value:accessor(x)})).filter(x=>numeric(x.time)&&numeric(x.value));
  if(!valid.length){block.append(el('p','No recorded samples yet.','subtle tiny'));parent.append(block);return;}
- const values=valid.map(x=>x.value),low=Math.min(...values),high=Math.max(...values),pad=Math.max(1,(high-low)*.15),min=Math.max(0,low-pad),max=Math.max(min+1,high+pad);
+ const values=valid.map(x=>x.value),low=Math.min(...values),high=Math.max(...values),pad=Math.max(1,(high-low)*.15),min=unit==='°C'?low-pad:Math.max(0,low-pad),max=Math.max(min+1,unit==='%'?Math.min(100,high+pad):high+pad);
  const end=rows.at(-1).time,start=rows[0].time,span=end-start;
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 360 112');svg.setAttribute('role','img');svg.setAttribute('aria-label',title+'; '+valid.length+' samples, latest '+format(valid.at(-1).value));
  const shape=(tag,attrs)=>{const n=document.createElementNS(svg.namespaceURI,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));svg.append(n);return n;};
@@ -59,7 +59,7 @@ function chart(parent,title,rows,accessor,unit,format){
  let segment=[],last=null;
  function flush(){if(segment.length>1)shape('polyline',{points:segment.map(p=>p.join(',')).join(' '),fill:'none',stroke:'var(--cyan)','stroke-width':1.7});for(const p of segment)shape('circle',{cx:p[0],cy:p[1],r:segment.length===1?3:1.7,fill:'var(--cyan)'});segment=[];}
  for(const row of rows){const v=accessor(row);if(!numeric(v)){flush();last=null;continue;}if(last!==null&&row.time-last>1800)flush();segment.push([span?38+(row.time-start)*312/span:194,90-(v-min)*76/(max-min)]);last=row.time;}flush();
- block.append(svg,el('p',valid.length+' sample'+(valid.length===1?' (collecting baseline)':'s')+' · Latest '+format(valid.at(-1).value)+' · Range '+format(low)+'–'+format(high),'subtle tiny'));parent.append(block);
+ const timeAxis=el('div',null,'health-chart-axis');timeAxis.append(el('span',ts(start)),el('span',ts(end)));block.append(svg,timeAxis,el('p',valid.length+' sample'+(valid.length===1?' (collecting baseline)':'s')+' · Latest '+format(valid.at(-1).value)+' · Range '+format(low)+'–'+format(high),'subtle tiny'));parent.append(block);
 }
 
 function render(d){
@@ -76,7 +76,7 @@ function render(d){
   const card=el('div',null,'health-metric');card.append(el('small',label),el('strong',value));cards.append(card);}
  status.append(cards);
  if(!valid)status.append(el('p','Host telemetry unavailable or stale. Check the Proxmox netsec-host-health.timer and collector service; any retained values below are historical.','health-alert'));
- if(valid&&d.coverage?.cpu_pct!=='ready')status.append(el('p','CPU utilization is awaiting two consecutive samples on the same boot.','subtle tiny'));
+ if(valid&&d.coverage?.cpu_pct!=='ready')status.append(el('p','CPU utilization requires valid consecutive samples on the same boot; check the collector if it remains unavailable.','subtle tiny'));
  if(d.findings?.length){for(const x of d.findings){const line=el('div',null,'health-finding');labelState(line,x.level);line.append(el('p',x.message));status.append(line);}}
  else status.append(el('p',valid?'No threshold findings in the available sample; review coverage.':'No current assessment.','subtle'));
  const a=d.analyst||{},ap=panel('Jimmy / Infrastructure assessment','Advisory analysis; deterministic readiness remains authoritative.','jimmy');
@@ -112,11 +112,11 @@ function render(d){
  const gp=panel('Guest readiness','Stopped autostart guests and operation locks require review; a lock is not proof of failure.');
  const guestGrid=el('div',null,'health-resource-grid');gp.append(guestGrid);
  for(const x of gs||[]){
-  const c=card(guestGrid,fmt(x.id)+' — '+fmt(x.name),fmt(x.type)+' · Uptime '+sec(x.uptime),x.status);
+  const c=card(guestGrid,fmt(x.id)+' — '+fmt(x.name),fmt(x.type)+' · Uptime '+sec(x.uptime),valid?x.status:'stale');
   if(x.lock)labelState(c,'locked','LOCK: '+String(x.lock).toUpperCase());
   meter(c,'CPU utilization',x.cpu_pct,100,pct(x.cpu_pct));
   meter(c,'Memory used',x.mem,x.maxmem,gb(x.mem)+' / '+gb(x.maxmem));
-  const detail=disclosure(c,'guest-'+x.id,'Guest details');kv(detail,[['Autostart',x.onboot?'Enabled':'Disabled'],['Operation lock',x.lock||'None reported']]);
+  const detail=disclosure(c,'guest-'+x.id,'Guest details');kv(detail,[['Autostart',x.onboot==null?'Unknown':x.onboot?'Enabled':'Disabled'],['Operation lock',x.lock||'None reported']]);
  }
  if(!gs?.length)gp.append(el('p','No guest inventory available.','subtle'));
  const sv=panel('Application reachability','Existing configured service checks; not a full application audit.','services');
@@ -124,14 +124,15 @@ function render(d){
  const sp=panel('Storage / Sustainment','SMART, capacity and archive inventory; backup integrity is not verified.');
  const diskGrid=el('div',null,'health-resource-grid');sp.append(diskGrid);
  for(const x of s.disks||[]){
-  const state=d.coverage?.disks==='stale'?'stale':x.smart_state;
+  const state=!valid||d.coverage?.disks==='stale'?'stale':x.smart_state;
   const warning=(x.media_errors||0)>0||(x.ata_197||0)>0||(x.ata_198||0)>0||(x.critical_warning||0)>0;
   const c=card(diskGrid,fmt(x.device)+' · '+fmt(x.model),gb(x.bytes),state);
-  if(warning)labelState(c,x.critical_warning?'red':'amber','SMART ATTRIBUTE ALERT');
+  if(warning)labelState(c,state==='stale'?'stale':x.critical_warning?'red':'amber',state==='stale'?'HISTORICAL SMART ALERT':'SMART ATTRIBUTE ALERT');
+  if(x.smart_note)c.append(el('p',x.smart_note,'subtle tiny'));
   kv(c,[['Temperature',degrees(x.temp_c)],['Media errors',x.media_errors],['Pending sectors',x.ata_197]]);
   meter(c,'Reported wear',x.percentage_used,100,pct(x.percentage_used));
   const details=disclosure(c,'disk-'+x.device,'SMART details');
-  kv(details,[['SMART status',x.smart_state],['Reallocated sectors',x.ata_5],['Uncorrectable errors',x.ata_198],['SATA CRC errors',x.ata_199],['Command timeout raw',x.ata_188],['Unsafe shutdowns',x.unsafe_shutdowns],['ATA port',x.ata_port]]);
+  kv(details,[['SMART status',x.smart_state],['Reallocated sectors',x.ata_5],['Uncorrectable errors',x.ata_198],['SATA CRC errors',x.ata_199],['Command timeout raw',x.ata_188],['Unsafe shutdowns',x.unsafe_shutdowns],['ATA port',x.ata_port],['SMART command exit status',x.smart_exit_status],['Diagnostic note',x.smart_note]]);
  }
  if(!s.disks?.length)sp.append(el('p','No drive inventory available.','subtle'));
  const lv=disclosure(sp,'lvm','Logical volumes and thin pools');

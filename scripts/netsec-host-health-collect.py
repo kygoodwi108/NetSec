@@ -353,7 +353,7 @@ def collect(previous,now,node):
         if key in baseline and baseline[key]!=val:
             changes.append({'time':now,'field':key,'before':baseline[key],'after':val})
         baseline[key]=val
-    if not history or now-history[-1]['time']>=900:
+    if not history or now-history[-1]['time']>=900 or previous.get('collector_revision')!=2:
         sample['temperatures']=temperature_sample({**fast,'sample_time':now},slow)
         history.append(sample)
     return {'schema':1,'collector_revision':2,'generated_at':now,'fast':fast,'slow':slow,
