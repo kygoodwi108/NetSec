@@ -12,7 +12,7 @@ import re
 import threading
 import time
 
-WINDOWS = {'1h': dt.timedelta(hours=1), '24h': dt.timedelta(hours=24), '7d': dt.timedelta(days=7)}
+WINDOWS = {'1h': dt.timedelta(hours=1), '24h': dt.timedelta(hours=24), '7d': dt.timedelta(days=7), '14d': dt.timedelta(days=14)}
 SENSITIVE_PATH = re.compile(
     r'(^|/)(?:\.env(?:$|\.|/)|\.git(?:/|$)|\.svn(?:/|$)|\.aws(?:/|$)|'
     r'\.ssh(?:/|$)|(?:secrets|variables)\.pkrvars\.hcl$|'
@@ -74,7 +74,7 @@ def collect(files, lines, parse, now=None):
                     result['errors'].append('Record scan limit reached; some historical requests omitted')
                     return result
                 r = parse(raw)
-                if not r or r['when'] < floors['7d'] or r['when'] > now + dt.timedelta(minutes=3):
+                if not r or r['when'] < floors['14d'] or r['when'] > now + dt.timedelta(minutes=3):
                     continue
                 ip = _valid_ip(r.get('ip'))
                 if ip is None:
@@ -167,7 +167,7 @@ def snapshot(files, lines, parse, friendly_ips, country, window='24h', scope='al
             'earliest_observed': base['first_seen'].isoformat() if base['first_seen'] else None,
             'latest_observed': base['last_seen'].isoformat() if base['last_seen'] else None,
             'warnings': base['errors'][:8],
-            'note': 'Observed log data only; existing NetSec log reads are line/byte bounded, and per-IP displayed paths are sampled. The 7-day window may be partial if rotated logs are unavailable.'
+            'note': 'Observed log data only; existing NetSec log reads are line/byte bounded, and per-IP displayed paths are sampled. Longer windows may be partial if rotated logs are unavailable.'
         },
         'definitions': {
             'served_2xx': 'HTTP 2xx: an HTTP response was served. NOT proof of authentication, data disclosure, or attacker success.',

@@ -80,7 +80,15 @@ def ask(domain,evidence,base,key,model,call=request):
 def cycle(t,e,base,key,model,write,call=request,clock=time.time):
     cycle_id=uuid.uuid4().hex
     result={'schema':1,'cycle_id':cycle_id,'started_at':int(clock()),'state':'running','domains':{}}
+    window=t.get('window','24h')
+    result['window']=window
     groups=partition(t,e)
+    for name,group in groups.items():
+        if name=='intelligence':
+            for key in list(group):
+                if key.endswith('_24h'): group[key[:-4]+'_selected_period']=group.pop(key)
+        groups[name]={'analysis_period':window,'period_start':t.get('window_start'),
+            'coverage_note':'Historical access events follow the selected period. Live health, active bans, patch inventory and fixed-window host feeds retain their own coverage; do not relabel them.',**group}
     # Retire any unconsumed request before a new cycle. A failed cycle cannot create one.
     write(OUT/'broken-arrow-request.json',{'schema':1,'requested':False,'time':int(clock()),'cycle_id':cycle_id})
     for name in DOMAINS:
@@ -91,18 +99,18 @@ def cycle(t,e,base,key,model,write,call=request,clock=time.time):
             report.update(severity='unknown',confidence='low',summary='Current host telemetry unavailable; '+report['summary'][:280])
         if name=='defense' and not t.get('log_files_readable') and (t.get('firewall_intelligence') or {}).get('state') not in ('ready','partial'):
             report.update(severity='unknown',confidence='low')
-        report.update(time=int(clock()),started_at=at,source_time=t.get('generated_at'),cycle_id=cycle_id)
+        report.update(time=int(clock()),started_at=at,source_time=t.get('generated_at'),cycle_id=cycle_id,window=window)
         result['domains'][name]=report
         write(OUT/'domain-latest.json',result)
         if name=='infrastructure':
             write(OUT/'health-latest.json',{**report,'source_time':(t.get('server_health') or {}).get('generated_at')})
     # No raw telemetry, no previous conversations, no cross-domain context growth.
     summary={name:{k:r.get(k) for k in ('state','severity','summary','observations','recommended_actions','confidence','time')} for name,r in result['domains'].items()}
-    try:command=ask('command',{'domain_outcomes':summary},base,key,model,call)
+    try:command=ask('command',{'analysis_period':window,'period_start':t.get('window_start'),'domain_outcomes':summary},base,key,model,call)
     except Exception as exc:command={'state':'unavailable','severity':'unknown','summary':'Command synthesis unavailable: '+type(exc).__name__,'observations':[],'recommended_actions':[],'confidence':'low','containment_requested':False}
     if any(r['state']!='ready' or r['severity']=='unknown' for r in result['domains'].values()) and command['severity']=='green':
         command.update(severity='unknown',confidence='low')
-    command.update(time=int(clock()),cycle_id=cycle_id)
+    command.update(time=int(clock()),cycle_id=cycle_id,window=window)
     result.update(command=command,state='ready' if command['state']=='ready' and all(x['state']=='ready' for x in result['domains'].values()) else 'partial',completed_at=int(clock()))
     write(OUT/'domain-latest.json',result)
     # Host independently checks trusted evidence; this file alone cannot actuate.

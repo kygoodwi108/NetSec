@@ -1,5 +1,10 @@
 # v1.7.1 — Infrastructure mobile and telemetry refinement
 
+## 1.7.2
+
+- Shared analysis period (1h, 24h, 7d, 14d) for traffic, sources, request history and Jimmy domain refresh.
+- Period-specific caching and assessment labels; operational status remains live.
+
 - Responsive resource cards and utilization meters for host, GPU, guest and drive inventory; expandable technical details, responsive tables, and labeled telemetry coverage.
 - Plot actual memory, CPU and temperature histories including singleton points and gaps; preserve previous history.
 - Explicit missing collector messages and server-provided release label with live footer refresh.

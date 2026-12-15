@@ -25,6 +25,7 @@ import netsec_firewall as FW
 import netsec_host_security as HS
 import netsec_server_health as HEALTH
 import netsec_domain_analysis as DOM
+import netsec_manual_refresh as NMR
 import netsec_patchmon_intel as PMI
 import netsec_evidence as IE  # NetSec v3.1 incident evidence
 import netsec_jimmy_context as JC  # NetSec v3.4 operator context
@@ -215,11 +216,14 @@ def main():
     host=cfg.get('bind','127.0.0.1')
     if host in ('0.0.0.0','::'): host='127.0.0.1'
     # The script runs inside the NetSec LXC, directly querying its own API.
-    status_url=f'http://{host}:{int(cfg.get("port",8787))}/api/status'
+    window=NMR.selected_window()
+    status_url=f'http://{host}:{int(cfg.get("port",8787))}/api/status?window={window}'
     try:
         status=http_json(status_url,timeout=25)
         # A missing Nginx feed must not prevent other domains from reporting.
         telemetry=metrics_for_model(status)
+        telemetry['window']=window
+        telemetry['window_start']=(status.get('traffic') or {}).get('window_start')
         telemetry['firewall_intelligence']=FW.for_model(FW.correlate(FW.snapshot(),status))
         telemetry['host_security']=HS.for_model(HS.snapshot())
         telemetry['server_health']=HEALTH.for_model(HEALTH.snapshot())
@@ -283,7 +287,7 @@ def main():
         risk_assessment=advice.pop('risk_assessment')
         from netsec_findings import build as build_findings
         dynamic_findings=build_findings(verified_metrics,telemetry.get('history_context') or {},telemetry)
-        report={'state':'ready','updated_at':now,'model':model,'assistant_name':str(cfg.get('assistant_name','Jimmy'))[:32],
+        report={'state':'ready','window':window,'window_start':telemetry.get('window_start'),'updated_at':now,'model':model,'assistant_name':str(cfg.get('assistant_name','Jimmy'))[:32],
                 'traffic_risk':(status.get('risk') or {}).get('level','unknown'),
                 'source_generated_at':status.get('generated_at'),'verification_results':verification,
                 'risk_assessment':risk_assessment,'model_response':response_meta,**advice,
@@ -309,7 +313,7 @@ def main():
         atomic_json(OUT_FILE,report)
         AR.succeeded(report)
         try:
-            NI.record_assessment(report,telemetry)
+            if window=='24h': NI.record_assessment(report,telemetry)
         except Exception as journal_error:
             print('NetSec history warning:',type(journal_error).__name__,file=sys.stderr)
         history=[]

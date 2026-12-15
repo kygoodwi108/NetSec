@@ -254,11 +254,17 @@ def _load_ai_assessment():
     return NMR.ai_report()
 
 
-def _make_snapshot(scope='all'):
+PERIOD_HOURS = {'1h': 1, '24h': 24, '7d': 168, '14d': 336}
+PERIOD_CACHE = {}
+
+
+def _make_snapshot(scope='all', window='24h'):
+    if window not in PERIOD_HOURS:
+        raise ValueError('Invalid analysis period')
     # NetSec v3 intelligence: scope applied to every parsed request and derived graph.
     now = dt.datetime.now(dt.timezone.utc)
     start_14 = now - dt.timedelta(days=14)
-    start_24 = now - dt.timedelta(hours=24)
+    start_24 = now - dt.timedelta(hours=PERIOD_HOURS[window])
     start_1 = now - dt.timedelta(hours=1)
     files = _files()
     friendly_ips = NI.friendly_set()
@@ -289,6 +295,8 @@ def _make_snapshot(scope='all'):
                 if scope == 'unknown' and row['ip'] in friendly_ips:
                     continue
                 scanned += 1
+                if window != '24h' and row['when'] < start_24:
+                    continue
                 day_key = row['when'].strftime('%Y-%m-%d')
                 days[day_key] += 1
                 if row['probe_like']:
@@ -329,11 +337,11 @@ def _make_snapshot(scope='all'):
     recent_probes.sort(key=lambda r: r['time'], reverse=True)
     last_hour['probe_source_count'] = len(hourly_probes)
     hs = []
-    for h in reversed(range(24)):
+    for h in reversed(range(2 if window == '1h' else 24)):
         key = (now.replace(minute=0, second=0, microsecond=0) - dt.timedelta(hours=h)).strftime('%Y-%m-%dT%H:00:00+00:00')
         hs.append({'time': key, 'requests': hours[key], 'probes': hours_probe[key], 'errors': hours_5xx[key]})
     ds = []
-    for i in reversed(range(14)):
+    for i in reversed(range(PERIOD_HOURS[window]//24+1 if window in ('7d','14d') else 14)):
         key = (now - dt.timedelta(days=i)).strftime('%Y-%m-%d')
         ds.append({'date': key, 'requests': days[key], 'probes': days_probe[key], 'errors': days_errors[key]})
     # Country counts are geolocated locally. No visitor IP is sent to an external service.
@@ -346,6 +354,13 @@ def _make_snapshot(scope='all'):
             by_country[country] += count
             mapped_req += count
     cs = _load_alerts()
+    def in_period(alert):
+        try:
+            stamp=dt.datetime.fromisoformat(str(alert.get('time','')).replace('Z','+00:00'))
+            return start_24 <= stamp <= now
+        except (TypeError, ValueError):
+            return False
+    cs={**cs,'alerts':[x for x in cs.get('alerts',[]) if in_period(x)]}
     # Generic checks are the default. A legacy homepage file is optional and
     # never required for new deployments. If a legacy feed is stale or broken,
     # use the configured direct checks instead of fabricating a service failure.
@@ -359,7 +374,7 @@ def _make_snapshot(scope='all'):
             geo_rows.append({'code': code, 'country': c['name'], 'lat': c['lat'], 'lon': c['lon'], 'requests': count})
     traffic = {
         'log_files_found': len(files), 'log_files_readable': len(files) - len(errors), 'log_errors': errors,
-        'period': 'Past 24h, within available log tails. 14-day trends need rotated logs.',
+        'period': 'Past '+window+', within available bounded log tails.', 'window': window, 'window_start': _iso(start_24),
         'requests': timeline_total, 'unique_ips': len(ips),
         'http_401': codes[401], 'http_403': codes[403], 'http_404': codes[404],
         'http_5xx': sum(n for k, n in codes.items() if k >= 500),
@@ -412,24 +427,39 @@ def refresh_snapshot():
                 CACHE.update(value={'all':all_data,'unknown':unknown_data},at=time.monotonic())
 
 
-def snapshot(scope='unknown',allow_stale=False):
+def snapshot(scope='unknown',allow_stale=False,window='24h'):
+    if window not in PERIOD_HOURS:
+        raise ValueError('Invalid analysis period')
     if scope not in ('unknown','all'):
         scope='unknown'
-    while True:
-        with DATA_LOCK:
-            both=CACHE['value']
-            age=time.monotonic()-CACHE['at']
-        if both is not None and (age<CACHE_SECONDS or (allow_stale and age<MAX_STALE_SECONDS)):
-            break
-        refresh_snapshot()
+    if window != '24h':
+        # Cache independently by period and label generation.
+        with REFRESH_LOCK:
+            with DATA_LOCK:
+                generation=CACHE['generation']
+                hit=PERIOD_CACHE.get(window)
+            if not hit or hit[0]!=generation or time.monotonic()-hit[1]>=CACHE_SECONDS:
+                both={s:_make_snapshot(s,window) for s in ('all','unknown')}
+                hit=(generation,time.monotonic(),both)
+                with DATA_LOCK:
+                    if CACHE['generation']==generation: PERIOD_CACHE[window]=hit
+            both=hit[2]; age=time.monotonic()-hit[1]
+    else:
+        while True:
+            with DATA_LOCK:
+                both=CACHE['value']
+                age=time.monotonic()-CACHE['at']
+            if both is not None and (age<CACHE_SECONDS or (allow_stale and age<MAX_STALE_SECONDS)):
+                break
+            refresh_snapshot()
     focused=dict(both[scope])
     focused['cache_state']='fresh' if age<CACHE_SECONDS else 'refreshing'
     focused['cache_age_seconds']=round(age,1)
     # Keep operator metadata, current enforcement, and new AI reports live.
     focused['intel']=NI.public_metadata(scope,both['all'],both['unknown'])
     focused['enforcement']=NI.read_enforcement()
-    focused['ai']=_load_ai_assessment()
-    focused['scope_note']='Traffic/chart/map/log views obey scope. CrowdSec alerts and service checks remain global security signals.'
+    focused['ai']=NMR.ai_report(window)
+    focused['scope_note']='Traffic and CrowdSec alerts obey the period. Active enforcement, live risk and service checks remain current signals.'
     return focused
 
 
@@ -583,9 +613,13 @@ class Handler(BaseHTTPRequestHandler):
             mime='application/json; charset=utf-8'
         elif path == '/api/status':
             try:
-                scope = parse_qs(self.path.partition('?')[2]).get('scope',['unknown'])[0]
+                params = parse_qs(self.path.partition('?')[2])
+                scope = params.get('scope',['unknown'])[0]
+                window = params.get('window',['24h'])[0]
+                if window not in PERIOD_HOURS:
+                    return NSH_send(self,400,{'error':'Invalid analysis period'})
                 started=time.monotonic()
-                b = json.dumps(snapshot(scope,allow_stale=True), ensure_ascii=False,separators=(',',':')).encode('utf8')
+                b = json.dumps(snapshot(scope,allow_stale=True,window=window), ensure_ascii=False,separators=(',',':')).encode('utf8')
                 with PERF_LOCK:PERF_SAMPLES.append((time.monotonic()-started)*1000)
                 self.send_response(200)
             except Exception as e:

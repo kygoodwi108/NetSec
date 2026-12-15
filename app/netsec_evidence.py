@@ -106,9 +106,9 @@ def _bounded_lines(path, byte_cap):
                 yield raw.decode('utf-8','replace')
 
 
-def _read_access(config, friendly, flagged):
+def _read_access(config, friendly, flagged, window='24h'):
     now=dt.datetime.now(UTC)
-    cutoff=now-dt.timedelta(hours=24)
+    cutoff=now-dt.timedelta(hours={'1h':1,'24h':24,'7d':168,'14d':336}.get(window,24))
     ip_counts=collections.Counter()
     ip_probe=collections.Counter()
     ip_errors=collections.Counter()
@@ -179,7 +179,7 @@ def _read_access(config, friendly, flagged):
                         'top_sampled_paths':[{'path':path,'count':n} for path,n in ip_paths[ip].most_common(2)]})
     hot=[{'http':code,'path':path,'count_in_scanned_logs':n,'sample_ip':error_example[(code,path)]}
           for (code,path),n in server_errors.most_common(5)]
-    return {'coverage':{'window':'last 24h where parsed', 'file_names_read':files_read,
+    return {'coverage':{'window':'last '+window+' where parsed', 'file_names_read':files_read,
                          'unreadable_files':files_unreadable[:8],
                          'lines_examined':seen_lines,
                          'matched_unknown_requests':total_in_window,
@@ -250,7 +250,7 @@ def collect(status, config, friendly_ips=None):
         ip=safe_ip(dec.get('value')) if str(dec.get('scope','')).lower()=='ip' else None
         if ip:flagged.add(ip)
     unknown_flagged=flagged-friendly
-    data=_read_access(config,friendly,unknown_flagged)
+    data=_read_access(config,friendly,unknown_flagged,(status.get('traffic') or {}).get('window','24h'))
     data['nginx_errors']=_read_errors(friendly)
     data['crowdsec_alert_sources']=[{'ip':ip,'scenarios':sorted(scenarios[ip])[:4]}
                                      for ip in sorted(unknown_flagged)[:8]]

@@ -117,7 +117,7 @@ function decorate(){
     action.append(banButton);tr.append(action);
     ipbtn.title='Explore every available recorded HTTP request';
     ipbtn.setAttribute('aria-label','Inspect individual HTTP requests from '+ip);
-    ipbtn.addEventListener('click',()=>{activeIP=ip;page=0;windowKey=$('hubConnPeriods')?.querySelector('.active')?.dataset.window||'24h';status='all';term='';setTimeout(openExplorer,0);});
+    ipbtn.addEventListener('click',()=>{activeIP=ip;page=0;windowKey=window.netsecPeriod?.()||'24h';status='all';term='';setTimeout(openExplorer,0);});
   }
 }
 const observer=new MutationObserver(()=>decorate());
@@ -151,7 +151,7 @@ function controls(){
     location.hash='jimmy';document.querySelector('[data-hub-tab="jimmy"]')?.click();
     const text=$('jimmyQuestion');if(text){text.value=promptText.slice(0,2000);text.focus();}
   };
-  bar.append(windowSelect,codeSelect,search,exportButton,ask);
+  bar.append(codeSelect,search,exportButton,ask);
   const scroller=make('div','table-scroll');scroller.style.maxHeight='420px';
   const table=make('table','v13-explorer-table');
   const head=make('thead'),tr=make('tr');
@@ -203,6 +203,7 @@ const detail=$('hubConnDetail');
 if(detail)detail.after(notice);
 const nav=document.querySelector('.nav');
 nav?.querySelector('[data-hub-tab="connections"]')?.remove();
+document.addEventListener('netsec:period',e=>{windowKey=e.detail;page=0;serial++;if($('v13Explorer'))loadRequests();});
 refreshLabels();decorate();
 document.addEventListener('netsec-sources-changed',refreshLabels);
 const changes=new MutationObserver(()=>{if(!$('hub-tab-intel')?.hidden)refreshLabels();});
