@@ -576,8 +576,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         self.send_header('Content-Type', mime)
-        self.send_header('Cache-Control', 'private, no-cache' if etag else 'no-store')
-        if etag:self.send_header('ETag',etag)
+        if etag:
+            self.send_header('Cache-Control', 'private, no-cache')
+            self.send_header('ETag',etag)
+        else:
+            self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Referrer-Policy', 'no-referrer')
         self.send_header('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'")
