@@ -22,3 +22,5 @@ for i,script in enumerate(code):
 print('Extracted',len(code),'inline JS block(s) for syntax validation')
 PY
 for js in "$tmp"/*.js; do node --check "$js"; done
+
+node --check app/netsec-broken-arrow.js

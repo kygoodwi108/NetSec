@@ -105,6 +105,8 @@ def ai_report():
     data['risk_assessment'] = d.get('risk_assessment') or {}
     data['findings'] = (d.get('findings') or [])[:8]
     data['model_response'] = d.get('model_response') or {}
+    data['command_assessment'] = d.get('command_assessment') or {}
+    data['domain_reports'] = d.get('domain_reports') or {}
     data['operator_feedback_context'] = d.get('operator_feedback_context') or {}
     return data
 

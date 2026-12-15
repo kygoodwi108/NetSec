@@ -11,3 +11,6 @@ python3 -m py_compile scripts/netsec-host-security-collect.py
 
 bash -n scripts/setup-host-health.sh
 python3 -m py_compile scripts/netsec-host-health-collect.py
+
+bash -n scripts/setup-broken-arrow.sh
+python3 -m py_compile scripts/netsec-broken-arrow.py

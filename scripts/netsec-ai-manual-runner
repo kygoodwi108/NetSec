@@ -14,6 +14,6 @@ tries=0
 while /usr/bin/systemctl is-active --quiet netsec-ai.service; do
   sleep 2
   tries=$((tries+1))
-  [ "$tries" -le 130 ] || { echo 'AI service busy for too long' >&2; exit 1; }
+  [ "$tries" -le 455 ] || { echo 'AI service busy for too long' >&2; exit 1; }
 done
 /usr/bin/systemctl start netsec-ai.service

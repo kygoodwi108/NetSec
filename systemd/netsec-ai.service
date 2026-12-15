@@ -11,7 +11,7 @@ EnvironmentFile=/etc/netsec-ai.env
 Environment=STATUS_CONFIG=/opt/server-status/config.json
 Environment=NETSEC_JIMMY_CONTEXT=/opt/server-status/operator-context.json
 ExecStart=/usr/bin/python3 /opt/server-status/netsec_ai.py
-TimeoutStartSec=500
+TimeoutStartSec=900
 UMask=0027
 NoNewPrivileges=true
 ProtectSystem=strict
