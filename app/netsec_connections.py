@@ -113,18 +113,22 @@ def collect(files, lines, parse, now=None):
     return result
 
 
+def cached_stats(files,lines,parse):
+    with _LOCK:
+        if _CACHE['stats'] is None or time.monotonic()-_CACHE['at']>=CACHE_SECONDS:
+            new_stats=collect(files,lines,parse)
+            new_stats['generated_at']=dt.datetime.now(dt.timezone.utc).isoformat()
+            _CACHE.update(stats=new_stats,at=time.monotonic())
+        return _CACHE['stats']
+
+
 def snapshot(files, lines, parse, friendly_ips, country, window='24h', scope='all', limit=180):
     if window not in WINDOWS:
         raise ValueError('Unsupported window')
     if scope not in ('all', 'unknown', 'friendly'):
         raise ValueError('Unsupported scope')
     limit = max(1, min(int(limit), 300))
-    with _LOCK:
-        if _CACHE['stats'] is None or (time.monotonic()-_CACHE['at']) >= CACHE_SECONDS:
-            # A failure never leaves partially populated cached data.
-            new_stats=collect(files,lines,parse)
-            _CACHE.update(stats=new_stats, at=time.monotonic())
-        base=_CACHE['stats']
+    base=cached_stats(files,lines,parse)
     friendly = set(friendly_ips())
     all_rows=[]
     totals={w: _counter() for w in WINDOWS}
@@ -154,7 +158,7 @@ def snapshot(files, lines, parse, friendly_ips, country, window='24h', scope='al
             'probe_2xx_paths': [{'path':p,'requests':n} for p,n in item['probe_2xx_paths'].most_common(5)]
         })
     return {
-        'window': window, 'scope': scope, 'generated_at': dt.datetime.now(dt.timezone.utc).isoformat(),
+        'window': window, 'scope': scope, 'generated_at': base.get('generated_at'),
         'rows_returned': len(top), 'matching_ips': len(all_rows), 'truncated': len(all_rows)>len(top),
         'windows': {w: dict(totals[w]) for w in WINDOWS},
         'ips': top,

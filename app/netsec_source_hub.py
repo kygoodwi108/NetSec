@@ -76,12 +76,7 @@ def store_ai(records):
 
 def _cached_stats(files, lines, parse):
     """Use the existing 90-second bounded connections scan shared with the dashboard."""
-    import time
-    with NC._LOCK:
-        if NC._CACHE['stats'] is None or time.monotonic()-NC._CACHE['at']>=NC.CACHE_SECONDS:
-            result=NC.collect(files,lines,parse)
-            NC._CACHE.update(stats=result,at=time.monotonic())
-        return NC._CACHE['stats']
+    return NC.cached_stats(files,lines,parse)
 
 
 def _risk(counts):

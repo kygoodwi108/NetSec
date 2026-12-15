@@ -13,6 +13,7 @@ import html
 import datetime as dt
 import glob
 import gzip
+import hashlib
 import ipaddress
 import json
 import os
@@ -40,6 +41,7 @@ import netsec_jimmy_api as JAPI
 import netsec_patchmon_intel as PMI
 import netsec_firewall as FW
 import netsec_host_security as HS
+from netsec_log_cache import ParsedLogCache
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 with open(os.environ.get('STATUS_CONFIG', os.path.join(DIR, 'config.json')), encoding='utf8') as f:
@@ -57,8 +59,11 @@ MAX_API_BYTES = 1_000_000
 LOG_RE = re.compile(r'^(?P<ip>\S+) \S+ \S+ \[(?P<when>[^]]+)\] "(?P<request>[^"]*)" (?P<status>\d{3}) (?P<bytes>\S+) "[^"]*" "[^"]*"')
 PROBE_RE = re.compile(r'(?:/\.env(?:[./?]|$)|/\.git(?:/|$)|/wp-login\.php|/wp-admin(?:/|$)|/phpmyadmin|/cgi-bin/|/\.aws/|/server-status|/actuator(?:/|$)|/vendor/phpunit|/etc/passwd|/boaform|/HNAP1|/\.ssh/|/config\.php|/xmlrpc\.php|/autodiscover/|/\.DS_Store|/api/.*debug)', re.I)
 DATA_LOCK = threading.Lock()
-CACHE = {'at': 0.0, 'value': None}
+CACHE = {'at': 0.0, 'value': None, 'generation': 0}
 CACHE_SECONDS = 25
+MAX_STALE_SECONDS = 120
+REFRESH_LOCK = threading.Lock()
+PARSED_LOGS = ParsedLogCache()
 CENTROIDS = {}
 try:
     with open(os.path.join(DIR, 'countries.json'), encoding='utf8') as f:
@@ -73,16 +78,21 @@ def _iso(value):
 
 def _tail_lines(path, max_lines):
     """Read uncompressed active log from its end, bounded by both bytes and lines."""
-    buf = bytearray()
+    chunks=[]
+    newlines=0
+    size=0
     with open(path, 'rb') as f:
         f.seek(0, os.SEEK_END)
-        pos = f.tell()
-        while pos > 0 and buf.count(b'\n') <= max_lines and len(buf) < 30_000_000:
-            n = min(65536, pos)
-            pos -= n
+        pos=f.tell()
+        while pos>0 and newlines<=max_lines and size<30_000_000:
+            n=min(65536,pos,30_000_000-size)
+            pos-=n
             f.seek(pos)
-            buf[:0] = f.read(n)
-    return buf.decode('utf8', 'replace').splitlines()[-max_lines:]
+            chunk=f.read(n)
+            chunks.append(chunk)
+            size+=len(chunk)
+            newlines+=chunk.count(b'\n')
+    return b''.join(reversed(chunks)).decode('utf8','replace').splitlines()[-max_lines:]
 
 
 def _lines(path):
@@ -126,6 +136,14 @@ def _parse(line):
     return {'when': when, 'ip': match['ip'][:48], 'method': parts[0][:10] if parts else '',
             'path': path, 'status': int(match['status']), 'probe_like': bool(PROBE_RE.search(path)),
             'bytes': int(match['bytes']) if match['bytes'].isdigit() else 0}
+
+
+def _parsed_lines(path):
+    yield from PARSED_LOGS.read(path,_lines,_parse)
+
+
+def _parsed_identity(row):
+    return row
 
 
 def _load_alerts():
@@ -260,8 +278,7 @@ def _make_snapshot(scope='all'):
     timeline_total = 0
     for path in files:
         try:
-            for line in _lines(path):
-                row = _parse(line)
+            for row in _parsed_lines(path):
                 if not row or row['when'] < start_14 or row['when'] > now + dt.timedelta(minutes=3):
                     continue
                 if scope == 'unknown' and row['ip'] in friendly_ips:
@@ -375,22 +392,51 @@ def installed_version():
     return 'unknown'
 
 
-def snapshot(scope='unknown'):
+def refresh_snapshot():
+    """Single-flight calculation outside the short reader lock."""
+    with REFRESH_LOCK:
+        with DATA_LOCK:
+            if CACHE['value'] is not None and time.monotonic()-CACHE['at']<CACHE_SECONDS:
+                return
+            generation=CACHE['generation']
+        all_data=_make_snapshot('all')
+        unknown_data=_make_snapshot('unknown')
+        with DATA_LOCK:
+            # Do not publish a calculation that raced an operator label change.
+            if CACHE['generation']==generation:
+                CACHE.update(value={'all':all_data,'unknown':unknown_data},at=time.monotonic())
+
+
+def snapshot(scope='unknown',allow_stale=False):
     if scope not in ('unknown','all'):
         scope='unknown'
-    with DATA_LOCK:
-        if CACHE['value'] is None or time.monotonic()-CACHE['at'] >= CACHE_SECONDS:
-            # All and unknown are separate read-only views of the SAME log sources.
-            # The scoped aggregates are recomputed every 25 seconds; raw logs unchanged.
-            all_data=_make_snapshot('all')
-            unknown_data=_make_snapshot('unknown')
-            CACHE.update(value={'all':all_data,'unknown':unknown_data},at=time.monotonic())
-        both=CACHE['value']
-        focused=dict(both[scope])
-        focused['intel']=NI.public_metadata(scope,both['all'],both['unknown'])
-        focused['enforcement']=NI.read_enforcement()
-        focused['scope_note']='Traffic/chart/map/log views obey scope. CrowdSec alerts and service checks remain global security signals.'
-        return focused
+    while True:
+        with DATA_LOCK:
+            both=CACHE['value']
+            age=time.monotonic()-CACHE['at']
+        if both is not None and (age<CACHE_SECONDS or (allow_stale and age<MAX_STALE_SECONDS)):
+            break
+        refresh_snapshot()
+    focused=dict(both[scope])
+    focused['cache_state']='fresh' if age<CACHE_SECONDS else 'refreshing'
+    focused['cache_age_seconds']=round(age,1)
+    # Keep operator metadata, current enforcement, and new AI reports live.
+    focused['intel']=NI.public_metadata(scope,both['all'],both['unknown'])
+    focused['enforcement']=NI.read_enforcement()
+    focused['ai']=_load_ai_assessment()
+    focused['scope_note']='Traffic/chart/map/log views obey scope. CrowdSec alerts and service checks remain global security signals.'
+    return focused
+
+
+def warm_snapshots():
+    """Warm server-side snapshots independently of browser navigation."""
+    while True:
+        try:
+            refresh_snapshot()
+            NC.cached_stats(_files,_parsed_lines,_parsed_identity)
+        except Exception as exc:
+            print('NetSec background refresh:',type(exc).__name__,flush=True)
+        time.sleep(5)
 
 
 def NSH_send(handler, status, payload):
@@ -407,6 +453,7 @@ def NSH_send(handler, status, payload):
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split('?', 1)[0]
+        etag=None
         if path in ('/api/jimmy/workspace','/api/push/status'):
             return JAPI.get(self,path)
         if path == '/api/integrations/host-security':
@@ -436,7 +483,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/source-hub':
             try:
                 query=parse_qs(self.path.partition('?')[2])
-                data=NSH.inventory(_files,_lines,_parse,_country,query)
+                data=NSH.inventory(_files,_parsed_lines,_parsed_identity,_country,query)
                 return NSH_send(self,200,data)
             except (ValueError,TypeError):
                 return NSH_send(self,400,{'ok':False,'error':'Invalid source inventory query'})
@@ -448,7 +495,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 query=parse_qs(self.path.partition('?')[2])
                 field=lambda key,default:query.get(key,[default])[0]
-                data=RX.explore(_files,_lines,_parse,field('ip',''),window=field('window','24h'),
+                data=RX.explore(_files,_parsed_lines,_parsed_identity,field('ip',''),window=field('window','24h'),
                                 offset=field('offset','0'),limit=field('limit','100'),
                                 status=field('status','all'),search=field('search',''))
                 return NSH_send(self,200,data)
@@ -471,7 +518,7 @@ class Handler(BaseHTTPRequestHandler):
                 window=params.get('window',['24h'])[0]
                 scope=params.get('scope',['all'])[0]
                 # A separate 90-second cache keeps additional log scans bounded.
-                connection_data=NC.snapshot(_files,_lines,_parse,NI.friendly_set,_country,
+                connection_data=NC.snapshot(_files,_parsed_lines,_parsed_identity,NI.friendly_set,_country,
                                             window=window,scope=scope,limit=300)
                 b=json.dumps(connection_data,ensure_ascii=False,separators=(',',':')).encode('utf8')
                 self.send_response(200)
@@ -486,7 +533,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == '/api/status':
             try:
                 scope = parse_qs(self.path.partition('?')[2]).get('scope',['unknown'])[0]
-                b = json.dumps(snapshot(scope), ensure_ascii=False).encode('utf8')
+                b = json.dumps(snapshot(scope,allow_stale=True), ensure_ascii=False,separators=(',',':')).encode('utf8')
                 self.send_response(200)
             except Exception as e:
                 print('NetSec API error:', repr(e), flush=True)
@@ -501,6 +548,16 @@ class Handler(BaseHTTPRequestHandler):
             if name in ('index.html','manifest.webmanifest'):
                 safe_name = html.escape(ASSISTANT_NAME)
                 b = b.decode('utf8').replace('Jimmy', safe_name).replace('JIMMY', safe_name.upper()).encode('utf8')
+            # Private HTTP cache only for fixed assets; no telemetry, HTML or worker cache.
+            if name.endswith(('.js','.css','.svg','.png')) and name!='sw.js':
+                etag='"'+hashlib.sha256(b).hexdigest()+'"'
+                if self.headers.get('If-None-Match')==etag:
+                    self.send_response(304)
+                    self.send_header('ETag',etag)
+                    self.send_header('Cache-Control','private, no-cache')
+                    self.send_header('X-Content-Type-Options','nosniff')
+                    self.end_headers()
+                    return
             self.send_response(200)
             mime = {'index.html':'text/html; charset=utf-8',
                     'offline.html':'text/html; charset=utf-8',
@@ -519,7 +576,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         self.send_header('Content-Type', mime)
-        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Cache-Control', 'private, no-cache' if etag else 'no-store')
+        if etag:self.send_header('ETag',etag)
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Referrer-Policy', 'no-referrer')
         self.send_header('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'")
@@ -547,7 +605,7 @@ class Handler(BaseHTTPRequestHandler):
             label=body.get('label',''); note=body.get('note','')
             result=NI.set_label(ip,status,label,note)
             with DATA_LOCK:
-                CACHE.update(value=None,at=0)
+                CACHE.update(value=None,at=0,generation=CACHE['generation']+1)
             result_body=json.dumps({'ok':True,'ip':NI.canonical_ip(ip),'metadata':result}).encode('utf8')
             self.send_response(200)
         except (ValueError,TypeError,UnicodeError,OSError) as e:
@@ -567,6 +625,8 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     print(f'NetSec dashboard on {HOST}:{PORT}', flush=True)
-    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
+    server=ThreadingHTTPServer((HOST, PORT), Handler)
+    threading.Thread(target=warm_snapshots,name='netsec-cache-warm',daemon=True).start()
+    server.serve_forever()
 
 # X-NetSec-Admin-Token v3.2 build precondition
