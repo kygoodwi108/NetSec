@@ -54,5 +54,5 @@ ask.addEventListener('click',()=>{
  if(q){q.value='Analyze recent UFW blocks, scan-like activity, SSH failures and acceptances. Correlate sources where available, distinguish blocked traffic and successful authentication from proven intrusion, and explain coverage gaps.';q.focus();}
 });
 document.querySelector('.nav [data-hub-tab="command"]')?.addEventListener('click',()=>load());
-load(true);setInterval(()=>{if(!document.getElementById('hub-tab-command')?.hidden)load();},60000);
+if(!document.getElementById('hub-tab-command')?.hidden)load(true);setInterval(()=>{if(!document.getElementById('hub-tab-command')?.hidden)load();},60000);
 })();

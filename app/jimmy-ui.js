@@ -169,8 +169,8 @@ el('jimmyPushDisable').onclick=async()=>{try{const reg=await navigator.serviceWo
 if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(e=>console.warn('NetSec offline shell not available',e.name));}
 // Only offline.html is cached by the service worker. No authenticated API data is cached.
 const deep=location.hash.match(/^#jimmy&report=([0-9a-f]{24})$/);
-load(deep?deep[1]:'');pushInfo();
-document.querySelector('[data-hub-tab="jimmy"]')?.addEventListener('click',()=>{if(!selectedId)load();});
+if(!document.getElementById('hub-tab-jimmy')?.hidden){load(deep?deep[1]:'');pushInfo();}
+document.querySelector('[data-hub-tab="jimmy"]')?.addEventListener('click',()=>{if(!selectedId)load();pushInfo();});
 window.netsecJimmySummary=ai=>{
   const elem=el('jimmyCommandSummary');
   if(elem)elem.textContent='Jimmy: '+String(ai.severity||'unknown').toUpperCase()+' · '+String(ai.summary||'No recent assessment').slice(0,180);

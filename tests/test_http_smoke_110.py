@@ -35,7 +35,13 @@ class HttpSmoke(unittest.TestCase):
                 else:self.fail('Server did not become ready')
                 for path in ('/','/sw.js','/jimmy-ui.js','/netsec-firewall-hub.js','/netsec-host-security-hub.js','/offline.html','/icon-192.png','/icon-512.png'):
                     with urlopen(base+path,timeout=5) as r:self.assertEqual(r.status,200,path)
+                with urlopen(base+'/jimmy-ui.js',timeout=5) as r:
+                    etag=r.headers['ETag'];self.assertEqual(r.headers['Cache-Control'],'private, no-cache')
+                with self.assertRaises(HTTPError) as unchanged:
+                    urlopen(Request(base+'/jimmy-ui.js',headers={'If-None-Match':etag}),timeout=5)
+                self.assertEqual(unchanged.exception.code,304)
                 with urlopen(base+'/api/status',timeout=10) as r:
+                    self.assertEqual(r.headers['Cache-Control'],'no-store')
                     body=json.load(r)
                     self.assertEqual(body['service_monitor']['state'],'not_configured')
                 for path in ('/api/jimmy/workspace','/api/push/status','/api/integrations/firewall','/api/integrations/host-security'):

@@ -80,6 +80,6 @@ el('patchmonHubAsk')?.addEventListener('click',()=>{
  const q=el('jimmyQuestion');if(q){q.value='Analyze the latest PatchMon host inventory: identify specific hosts with security updates, stale agents and reboots, and name verified outdated packages where available. Prioritize legitimate concerns and explain uncertainty. Do not execute changes.';q.focus();}
 });
 document.querySelector('.nav [data-hub-tab="command"]')?.addEventListener('click',()=>load());
-load(true);
+if(!document.getElementById('hub-tab-command')?.hidden)load(true);
 setInterval(()=>{if(!el('hub-tab-command')?.hidden)load();},60000);
 })();

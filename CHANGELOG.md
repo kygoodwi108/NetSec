@@ -1,3 +1,7 @@
+## v1.5.4 — Dashboard responsiveness
+
+- Background dashboard and connection snapshot warming, bounded parsed-log reuse, linear-time log tails, private static-asset ETags, duplicate refresh suppression and on-demand tab loading. Security telemetry remains no-store; cached dashboard samples are labelled. No storage migration.
+
 ## v1.5.3 — Provider-managed model context
 
 - Remove Jimmy's fixed 16,384-token override on interactive and retry requests. Context follows the paired Open WebUI model or provider default, consistent with scheduled and source analysis.

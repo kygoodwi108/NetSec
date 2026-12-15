@@ -1,6 +1,10 @@
-# NetSec v1.5.3 — Proxmox security dashboard and Jimmy analyst
+# NetSec v1.5.4 — Proxmox security dashboard and Jimmy analyst
 
 **Release source; back up existing installations before deploying and confirm CI and release checks.** Source includes the NetSec 3.8.5-derived security dashboard, generic server monitoring, evidence-calibrated local/cloud AI, optional independent CrowdSec engine and host bouncer, and a mobile-ready Jimmy analyst workspace.
+
+## v1.5.4 Dashboard cache and responsiveness
+
+Bounded sanitized parsed-log RAM cache shared by dashboard, connections, source inventory and request explorer. Background snapshot warming; dashboard may serve a clearly marked previous sample for at most 120 seconds while refreshing. Conditional private caching for static assets only; API telemetry stays no-store. Lazy-load hidden tabs and deduplicate dashboard refreshes. No storage migration or host collector changes.
 
 ## v1.5.3 Automatic model context inheritance
 
