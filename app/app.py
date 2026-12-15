@@ -590,7 +590,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(500)
             mime = 'application/json; charset=utf-8'
         elif path in ('/', '/index.html', '/world.svg', '/manifest.webmanifest',
-                      '/sw.js', '/jimmy-ui.js', '/jimmy-action-plan.js', '/netsec-patchmon-hub.js', '/netsec-firewall-hub.js', '/netsec-host-security-hub.js', '/netsec-server-health.js', '/command-centre.css', '/netsec-v13.js', '/mobile-ui.js', '/mobile.css', '/offline.html', '/icon-192.png', '/icon-512.png'):
+                      '/sw.js', '/jimmy-ui.js', '/jimmy-action-plan.js', '/netsec-patchmon-hub.js', '/netsec-firewall-hub.js', '/netsec-host-security-hub.js', '/netsec-server-health.js', '/netsec-overview.js', '/command-centre.css', '/netsec-v13.js', '/mobile-ui.js', '/mobile.css', '/offline.html', '/icon-192.png', '/icon-512.png'):
             name = 'index.html' if path in ('/', '/index.html') else path.lstrip('/')
             with open(os.path.join(DIR, name), 'rb') as f:
                 b = f.read()
@@ -617,6 +617,7 @@ class Handler(BaseHTTPRequestHandler):
                     'netsec-firewall-hub.js':'text/javascript; charset=utf-8',
                     'netsec-host-security-hub.js':'text/javascript; charset=utf-8',
                     'netsec-server-health.js':'text/javascript; charset=utf-8',
+                    'netsec-overview.js':'text/javascript; charset=utf-8',
                     'command-centre.css':'text/css; charset=utf-8',
                     'netsec-v13.js':'text/javascript; charset=utf-8',
                     'mobile-ui.js':'text/javascript; charset=utf-8',

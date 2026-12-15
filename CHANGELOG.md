@@ -1,4 +1,7 @@
-# v1.6.0 — Infrastructure Intelligence (staged)
+# v1.6.0 — Infrastructure Intelligence and Operational Overview
+
+- Graphical opening dashboard, seven consolidated functional workspaces and legacy deep links.
+- Shared host and patch telemetry, with detailed panels outside the overview.
 
 - Dedicated Server Health page and scheduled evidence-based infrastructure assessment.
 - Root-owned bounded host health history and read-only probes, opt-in host setup.

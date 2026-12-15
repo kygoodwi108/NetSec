@@ -2,6 +2,7 @@
 (()=>{
 'use strict';
 const root=document.getElementById('hub-tab-health');
+const targets={services:document.getElementById('hub-tab-services'),defense:document.getElementById('hub-tab-defense'),investigate:document.getElementById('hub-tab-investigate'),jimmy:document.getElementById('hub-tab-jimmy')};
 if(!root)return;
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined&&text!==null)n.textContent=String(text);if(cls)n.className=cls;return n;};
 const fmt=v=>v===null||v===undefined?'—':String(v);
@@ -15,7 +16,8 @@ const buttons=el('div',null,'row'),refresh=el('button','Refresh','btn'),ask=el('
 refresh.type=ask.type='button';buttons.append(refresh,ask);heading.append(buttons);
 const info=el('p','Awaiting host telemetry','subtle health-info'),body=el('div');
 info.setAttribute('role','status');info.setAttribute('aria-live','polite');root.append(heading,info,body);
-function panel(name,detail){const s=el('section',null,'panel health-section');s.append(el('h3',name));if(detail)s.append(el('p',detail,'subtle tiny'));body.append(s);return s;}
+const detailBodies={};for(const [key,target] of Object.entries(targets)){if(target){const section=el('div',null,'health-linked');section.setAttribute('aria-label','Host health evidence');target.append(section);detailBodies[key]=section;}}
+function panel(name,detail,target='health'){const s=el('section',null,'panel health-section');s.append(el('h3',name));if(detail)s.append(el('p',detail,'subtle tiny'));(detailBodies[target]||body).append(s);return s;}
 function table(parent,headers,rows){
  const wrap=el('div',null,'table-scroll'),t=el('table',null,'health-table'),head=el('thead'),hr=el('tr');
  for(const h of headers){const cell=el('th',h);cell.scope='col';hr.append(cell);}head.append(hr);t.append(head);
@@ -26,7 +28,7 @@ function table(parent,headers,rows){
 }
 function kv(p,rows){table(p,['Metric','Value'],rows);}
 function render(d){
- body.replaceChildren();const f=d.fast||{},s=d.slow||{},h=s.hardware||{},m=f.memory||{},b=s.backup||{},fw=s.firewall||{},rt=d.netsec_runtime||{};
+ body.replaceChildren();for(const x of Object.values(detailBodies))x.replaceChildren();const f=d.fast||{},s=d.slow||{},h=s.hardware||{},m=f.memory||{},b=s.backup||{},fw=s.firewall||{},rt=d.netsec_runtime||{};
  const valid=d.state==='ready'||d.state==='partial';
  info.textContent=(d.state||'unavailable').toUpperCase()+' | HOST EXPORT '+ts(d.generated_at)+' | HARDWARE SAMPLE '+ts(s.time);
  const status=panel('Readiness assessment','Infrastructure readiness is independent of the network threat posture.');
@@ -40,7 +42,7 @@ function render(d){
  if(!valid)status.append(el('p','Current telemetry unavailable. Any retained values below are historical, not live.','health-alert'));
  if(d.findings?.length)table(status,['Priority','Finding'],d.findings.map(x=>[x.level.toUpperCase(),x.message]));
  else status.append(el('p',valid?'No threshold findings in the available sample; review coverage.':'No current assessment.','subtle'));
- const a=d.analyst||{},ap=panel('Jimmy / Infrastructure assessment','Advisory analysis; deterministic readiness remains authoritative.');
+ const a=d.analyst||{},ap=panel('Jimmy / Infrastructure assessment','Advisory analysis; deterministic readiness remains authoritative.','jimmy');
  if(a.summary){
   const stale=Date.now()/1000-(a.time||0)>4500;
   ap.append(el('p',(stale?'STALE | ':'')+'Reviewed '+ts(a.time)+' | Evidence '+ts(a.source_time),'subtle tiny'),el('p',a.summary));
@@ -54,24 +56,27 @@ function render(d){
  table(cp,['GPU','Temperature °C','Utilization %','VRAM MiB','Driver'],(f.gpu||[]).map(x=>[x.name,x.temp_c,x.util_pct,fmt(x.vram_mib)+' / '+fmt(x.total_mib),x.driver]));
  const gp=panel('Guest readiness','Stopped autostart guests and operation locks require review; a lock is not proof of failure.');
  table(gp,['ID','Type','Name','Status','Lock','CPU %','Memory','Uptime'],(gs||[]).map(x=>[x.id,x.type,x.name,x.status,x.lock,x.cpu_pct,gb(x.mem)+' / '+gb(x.maxmem),sec(x.uptime)]));
- table(gp,['Service','Status','Latency ms'],(d.service_checks||[]).map(x=>[x.name,x.status,x.latency_ms]));
+ const sv=panel('Application reachability','Existing configured service checks; not a full application audit.','services');
+ table(sv,['Service','Status','Latency ms'],(d.service_checks||[]).map(x=>[x.name,x.status,x.latency_ms]));
  const sp=panel('Storage / Sustainment','SMART, capacity and archive inventory; backup integrity is not verified.');
  table(sp,['Drive','Model','Capacity','SMART','°C','Wear %','Media errors','Pending sectors'],(s.disks||[]).map(x=>[x.device,x.model,gb(x.bytes),x.smart_state,x.temp_c,x.percentage_used,x.media_errors,x.ata_197]));
  table(sp,['Volume','Size','Data %','Metadata %','Type'],(s.lvm||[]).map(x=>[x.vg+'/'+x.name,gb(x.bytes),x.data_pct,x.metadata_pct,x.attr]));
  table(sp,['ZFS pool','Health','Capacity %'],(s.zfs||[]).map(x=>[x.pool,x.health,x.capacity_pct]));
  table(sp,['Guest','Store','Latest archive mtime','Archive size'],(b.latest||[]).map(x=>[x.type+' '+x.id,x.store,ts(x.mtime),gb(x.bytes)]));
  sp.append(el('p','Archive coverage: '+fmt(b.scope)+' | restore verification: '+fmt(b.integrity),'subtle tiny'));
- const op=panel('Operations log','Recent Proxmox tasks and fixed host services.');
+ const op=panel('Operations log','Recent Proxmox tasks and fixed host services.','investigate');
  table(op,['Task','Guest ID','Started','Ended','Status'],(s.tasks||[]).map(x=>[x.type,x.id,ts(x.start),ts(x.end),x.status]));
  table(op,['Unit','State','Load'],(s.services||[]).map(x=>[x.unit,x.state,x.load]));
- const np=panel('Network / Coverage','Host firewall configuration; direct guest, edge and VPN leak coverage are not implied.');
+ const vp=panel('Host VPN status','Host routing only; no end-to-end leak test.');
+ kv(vp,[['WireGuard interfaces',(s.vpn?.wireguard_interfaces||[]).map(x=>x.name+' '+(x.up?'UP':'DOWN')).join(', ')||'—'],['WireGuard routes',s.vpn?.wireguard_route_count],['VPN leak test',s.vpn?.leak_test]]);
+ const np=panel('Network / Coverage','Host firewall configuration; direct guest, edge and VPN leak coverage are not implied.','defense');
  kv(np,[['UFW active',fw.active],['UFW logging',fw.logging],['Defaults',fw.defaults?Object.entries(fw.defaults).map(([k,v])=>k+': '+v).join(' / '):'—'],['WireGuard routes',s.vpn?.wireguard_route_count],['VPN leak test',s.vpn?.leak_test],['Host security feed',d.host_security?.state],['Firewall event feed',d.firewall_events?.state]]);
  table(np,['Destination','Action','Direction','Source'],(fw.rules||[]).map(x=>[x.to,x.action,x.direction,x.from]));
  if(d.firewall_events?.counts)kv(np,Object.entries(d.firewall_events.counts));
- const pp=panel('NetSec performance','Process-local counters reset on restart. P95 covers status API computation/serialization only, not browser rendering.');
+ const pp=panel('NetSec performance','Process-local counters reset on restart. P95 covers status API computation/serialization only, not browser rendering.','services');
  const cache=rt.parsed_cache||{};
  kv(pp,[['Dashboard sample age (s)',rt.snapshot_age_seconds],['Parsed cache hits',cache.hits],['Parsed cache misses',cache.misses],['Cached rows',cache.cached_rows],['Cached files',cache.cached_files],['Status API samples',rt.status_api_samples],['Status API p95 (ms)',rt.status_api_p95_ms],['CrowdSec enforcement feed',rt.crowdsec?.enforcement_state],['CrowdSec decision sample',rt.crowdsec?.decision_sample_count],['CrowdSec alert sample',rt.crowdsec?.alert_sample_count]]);
- const ep=panel('Incident and configuration history','Bounded event records retained across reboot; grouped faults can represent one incident.');
+ const ep=panel('Incident and configuration history','Bounded event records retained across reboot; grouped faults can represent one incident.','investigate');
  table(ep,['UTC time','Event'],(d.events||[]).slice(-60).reverse().map(x=>[ts(x.time),x.kind.replaceAll('_',' ')]));
  table(ep,['UTC time','Configuration','Before','After'],(d.changes||[]).slice(-30).reverse().map(x=>[ts(x.time),x.field==='boot'?'Reboot / boot ID':x.field,Array.isArray(x.before)?x.before.join(', '):x.field==='boot'?'Previous boot':x.before,Array.isArray(x.after)?x.after.join(', '):x.field==='boot'?'New boot':x.after]));
  const history=(d.history||[]).slice(-96);
@@ -85,17 +90,19 @@ function render(d){
  table(cv,['Source','State'],Object.entries(d.coverage||{}));
  for(const note of d.limitations||[])cv.append(el('p',note,'subtle tiny'));
 }
-let busy=false,last=0;
+let busy=false,last=0,saved=null,rendered=false;
+const active=()=>['command','health','services','defense','investigate','jimmy'].some(k=>!document.getElementById('hub-tab-'+k)?.hidden);
+const detailVisible=()=>!root.hidden||Object.keys(targets).some(k=>!targets[k]?.hidden);
 async function load(force=false){
  if(busy||(!force&&Date.now()-last<60000))return;
  busy=true;refresh.disabled=true;
- try{const r=await fetch('/api/integrations/server-health',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);render(await r.json());last=Date.now();}
- catch(e){info.textContent='Health feed unavailable: '+e.message;body.replaceChildren();}
+ try{const r=await fetch('/api/integrations/server-health',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);saved=await r.json();window.dispatchEvent(new CustomEvent('netsec:health',{detail:saved}));rendered=false;if(detailVisible()){render(saved);rendered=true;}last=Date.now();}
+ catch(e){info.textContent='Health feed unavailable: '+e.message;body.replaceChildren();saved=null;rendered=false;for(const x of Object.values(detailBodies))x.replaceChildren(el('p','Host health evidence unavailable.','subtle'));window.dispatchEvent(new CustomEvent('netsec:health',{detail:{state:'unavailable',severity:'unknown'}}));}
  finally{busy=false;refresh.disabled=false;}
 }
 refresh.addEventListener('click',()=>load(true));
 ask.addEventListener('click',()=>{document.querySelector('.nav [data-hub-tab="jimmy"]')?.click();const q=document.getElementById('jimmyQuestion');if(q){q.value='Review current server health, historical faults, configuration changes, service and backup readiness. Distinguish observed evidence from hypotheses and missing coverage. Prioritize safe investigations.';q.focus();}});
-new MutationObserver(()=>{if(!root.hidden)load();}).observe(root,{attributes:true,attributeFilter:['hidden']});
-setInterval(()=>{if(!root.hidden)load();},60000);
-if(!root.hidden)load();
+window.addEventListener('netsec:tab',()=>{if(saved&&!rendered&&detailVisible()){render(saved);rendered=true;}if(active())load();});
+setInterval(()=>{if(active())load();},60000);
+if(active())load();
 })();

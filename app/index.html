@@ -588,7 +588,9 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
     if(txt!==undefined && txt!==null)n.textContent=String(txt);
     return n;
   };
-  const hubTitles={command:'Command Hub',health:'Server Health',jimmy:'Jimmy Analyst',traffic:'Traffic Analytics',investigate:'Event Investigations',intel:'Source Intelligence'};
+  const hubTitles={command:'Overview',defense:'Defense',health:'Infrastructure',services:'Services',intel:'Intelligence',investigate:'Investigations',jimmy:'Jimmy'};
+  const legacyTabs={overview:'command',traffic:'intel',geography:'intel',events:'investigate',connections:'intel',infrastructure:'health'};
+  const resolveTab=key=>Object.hasOwn(hubTitles,key)?key:Object.hasOwn(legacyTabs,key)?legacyTabs[key]:null;
   let activeHub='command';
   let connWindow='24h',connScope='all',connSearch='',connSuspicious=false;
   let connData=null,connFetching=false,connSerial=0,connFetchedAt=0;
@@ -613,20 +615,21 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
     const analystHeading=H('aiSection').querySelector('.panelhead h2');
     if(analystHeading)analystHeading.textContent='Jimmy · AI Security Assessment';
     const command=tabs.command;
-    command.innerHTML=`<div class="hub-sectionhead"><div><div class="hub-kicker">Operations / Live telemetry</div><h2>Command Hub</h2></div><button type="button" class="btn" id="hubOpenConnections">◎ Inspect source IPs</button></div>
-      <section class="hub-ribbon" aria-label="Live security signals">
+    command.innerHTML=`<div class="hub-sectionhead"><div><div class="hub-kicker">Operations / Live telemetry</div><h2>Operational overview</h2></div><button type="button" class="btn" id="hubOpenConnections">◎ Inspect source IPs</button></div>
+      <div id="missionStatus"></div><section class="hub-ribbon overview-activity" aria-label="Live security signals">
         <div class="hub-ribbon-card"><small>HTTP requests / 24h</small><strong id="hubRequests">—</strong><span>Current traffic scope</span></div>
         <div class="hub-ribbon-card"><small>Unique source IPs</small><strong id="hubSources">—</strong><span>Observed / 24h</span></div>
         <div class="hub-ribbon-card"><small>HTTP 401 + 403</small><strong id="hubDenied">—</strong><span>Auth challenges or denials</span></div>
-        <div class="hub-ribbon-card"><small>Services responding</small><strong id="hubServices">—</strong><span id="hubServiceCaption">Waiting for health feed</span></div>
-      </section><button type="button" class="btn" onclick="location.hash='jimmy'">✦ Open Jimmy Analyst</button>
+        <div class="hub-ribbon-card"><small>Probe-like requests / 24h</small><strong id="overviewProbes">—</strong><span>Heuristic path matches</span><span id="hubServices" hidden></span><span id="hubServiceCaption" hidden></span></div>
+      </section><div id="overviewDetails"></div>
       <p class="subtle tiny" id="jimmyCommandSummary">Jimmy: waiting for assessment</p>`;
     const sections={
-      command:['#geography','section.grid.hero','#homepageSection'],
+      command:['#traffic','#geography'],
+      defense:['section.grid.hero'],
+      services:['#homepageSection'],
       jimmy:['#aiSection'],
-      traffic:['section.grid.metrics','#traffic'],
       investigate:['#events'],
-      intel:['#intelSection']
+      intel:[]
     };
     for(const [key,selectors] of Object.entries(sections)){
       for(const selector of selectors){
@@ -651,9 +654,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
       <div class="hub-ribbon-card"><small>Hosts needing reboot</small><strong id="patchmonHubReboots">—</strong><span>Reported reboot status</span></div>
     </div><p class="subtle tiny" id="patchmonHubScope">Checking PatchMon host data…</p>
     <div id="patchmonHubHosts">Loading…</div>`;
-    tabs.command.append(patchPanel);
-    tabs.traffic.prepend(makeH('div','hub-titleline'));
-    tabs.traffic.firstChild.innerHTML='<div><div class="hub-kicker">Traffic / Patterns</div><h2>HTTP traffic analytics</h2><p>Request volumes, status classes and trends from your existing Nginx feed.</p></div>';
+    tabs.services.append(patchPanel);
     tabs.investigate.prepend(makeH('div','hub-titleline'));
     tabs.investigate.firstChild.innerHTML='<div><div class="hub-kicker">Investigation / Evidence</div><h2>Requests, alerts and log details</h2></div>';
     tabs.intel.prepend(makeH('div','hub-titleline'));
@@ -662,9 +663,13 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
     document.getElementById('jimmyWorkspace').hidden=false;
     // Reuse the complete IP outcome analytics within Source Intelligence.
     const existingIntel=document.getElementById('intelSection');
+    const metrics=main.querySelector('section.grid.metrics');
     if(existingIntel)existingIntel.remove();
     initConnections(tabs.intel);
+    if(metrics)tabs.intel.prepend(metrics);
+    const geoDetail=makeH('section','panel');geoDetail.id='intelligenceGeography';tabs.intel.prepend(geoDetail);
     if(existingIntel)tabs.intel.append(existingIntel);
+    for(const [id,target] of [['crowdsecRows',tabs.defense],['topIps',tabs.intel],['recentProbes',tabs.defense]]){const card=H(id)?.closest('article');if(card)target.append(card);}
     const history=existingIntel?.querySelector('#intelHistory')?.closest('.table-scroll')?.parentElement;
     if(history){
       const details=makeH('details','jimmy-card jimmy-history');
@@ -673,7 +678,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
     }
     const nav=document.querySelector('.nav');
     nav.replaceChildren();
-    for(const [key,label] of Object.entries({command:'Command Hub',health:'Server Health',jimmy:'Jimmy Analyst',traffic:'Traffic Analytics',investigate:'Investigations',intel:'Source Intelligence'})){
+    for(const [key,label] of Object.entries(hubTitles)){
       const b=makeH('button','',label);
       b.type='button'; b.dataset.hubTab=key;b.setAttribute('role','tab');
       b.setAttribute('aria-controls','hub-tab-'+key);
@@ -683,10 +688,10 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
     nav.setAttribute('role','tablist');nav.setAttribute('aria-label','Dashboard pages');
     H('hubOpenConnections').addEventListener('click',()=>showHub('intel'));
     const hash=location.hash.slice(1).split('&')[0];
-    showHub(hubTitles[hash]?hash:hash==='connections'?'intel':'command',false);
+    showHub(resolveTab(hash)||'command',false);
     window.addEventListener('hashchange',()=>{
       const h=location.hash.slice(1).split('&')[0];
-      if(hubTitles[h])showHub(h,false);else if(h==='connections')showHub('intel',false);
+      if(resolveTab(h))showHub(resolveTab(h),false);
     });
     const oldRender=render;
     render=function(d){oldRender(d);hubUpdate(d);};
@@ -705,6 +710,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
     }
     if(updateUrl && location.hash!=='#'+key)history.replaceState(null,'','#'+key);
     H('headline').textContent='NetSec / '+hubTitles[key];
+    window.dispatchEvent(new CustomEvent('netsec:tab',{detail:key}));
     window.scrollTo({top:0,behavior:'instant'});
     if(key==='intel'&&(connData===null||Date.now()-connFetchedAt>90000))loadConnections();
   }
@@ -713,11 +719,13 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
     H('hubRequests').textContent=fmtH(t.requests);
     H('hubSources').textContent=fmtH(t.unique_ips);
     H('hubDenied').textContent=fmtH((t.http_401||0)+(t.http_403||0));
+    H('overviewProbes').textContent=fmtH(t.probe_like_requests);
     const svc=d.services||[],up=svc.filter(x=>x.status==='up').length;
     const state=d.service_source==='homepage'?d.homepage?.state:d.service_monitor?.state;
     H('hubServices').textContent=svc.length?up+' / '+svc.length:'—';
     H('hubServiceCaption').textContent=state==='fresh'?'LIVE HOMEPAGE TELEMETRY':state==='stale'?'STALE DATA — NOT LIVE':state==='unavailable'?'HEALTH FEED UNAVAILABLE':svc.length?'LIVE SERVICE REACHABILITY CHECKS':'No services configured';
     H('headline').textContent=(d.host||'NetSec')+' / '+hubTitles[activeHub];
+    window.dispatchEvent(new CustomEvent('netsec:status',{detail:d}));
   }
 
   function initConnections(target){
@@ -915,7 +923,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
   'use strict';
   const H=id=>document.getElementById(id);
   const node=(tag,cls,text)=>{const a=document.createElement(tag);if(cls)a.className=cls;if(text!==undefined)a.textContent=String(text);return a};
-  const cmd=H('hub-tab-command'), intel=H('hub-tab-intel');
+  const cmd=H('hub-tab-defense'), intel=H('hub-tab-intel');
   if(!cmd||!intel){console.error('v3.6 requires installed v3.5 Command Hub');return;}
   // The existing traffic light is moved, never duplicated, so its original render code still works.
   const signalRow=node('section','v36-signals');signalRow.setAttribute('aria-label','Security assessments');
@@ -931,8 +939,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
       <div><div class="v36-ai-label" id="v36AiLabel">AWAITING AI</div><div class="risk-caption">Independent advisory based on live evidence.</div></div></div>
     <p class="v36-ai-summary" id="v36AiSummary">Waiting for Jimmy's verified report.</p>`;
   signalRow.append(jimmyCard);
-  const ribbon=cmd.querySelector('.hub-ribbon');
-  ribbon.before(signalRow);
+  hero.before(signalRow);
   // The map remains the principal visualization. The blocked-IP panel follows it directly.
   const map=cmd.querySelector('#geography');
   const blocked=node('section','panel v36-blockpanel');blocked.id='v36Blocked';
@@ -947,7 +954,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
       <button class="btn" id="v36MarkHostile" type="button">Mark Hostile</button>
       <button class="btn" id="v36BanNow" type="button">Ban IP via CrowdSec</button></div>
     <div id="v36BanMessage" class="v36-feedback" role="status" aria-live="polite">Requires your netsecadmin login. No automatic bans from Jimmy.</div>`;
-  intel.querySelector('.intel-columns')?.after(tools);
+  cmd.append(tools);
   const checks=node('section','v36-verify');
   checks.innerHTML='<h3>Jimmy · checks already performed</h3><p class="subtle tiny">Fixed, read-only checks run before each scheduled or manual AI analysis. Manual CrowdSec ban tests are not performed silently.</p><div class="v36-checks" id="v36Checks"></div>';
   H('aiSection')?.append(checks);
@@ -1014,7 +1021,7 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
     }catch(e){H('v36BlockNote').textContent='Recent denial evidence unavailable: '+e.message+'; active decision list remains visible.';}
   }
   function showMessage(s){H('v36BanMessage').textContent=s}
-  function openIP(ip){H('v36BanIP').value=ip;document.querySelector('.nav [data-hub-tab="intel"]')?.click();H('v36BanIP').focus();}
+  function openIP(ip){H('v36BanIP').value=ip;document.querySelector('.nav [data-hub-tab="defense"]')?.click();H('v36BanIP').focus();}
   async function labelHostile(ip){
     if(!ip){showMessage('Enter an IP address first.');return;}
     if(!confirm('Mark '+ip+' as HOSTILE? This is a dashboard label, not a CrowdSec ban.'))return;
@@ -1084,11 +1091,13 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
   }}}
   const footer=document.querySelector('footer.footerline');
   if(footer)footer.textContent='NetSec v'+String(data?.version||'unknown')+' · Read-only traffic and diagnostics, operator-approved CrowdSec bans. IP geolocation and HTTP status codes are not proof of compromise. Nginx logs do not cover SSH or firewall traffic.';
+  window.addEventListener('netsec:tab',e=>{if(e.detail==='defense')fetchBlocked();});
+  if(!cmd.hidden)fetchBlocked();
   const previousRender=render;
   render=function(d){
     previousRender(d);aiStoplight(d.ai||{});drawChecks(d.ai||{});enhanceIntel(d);
     activeDecisions=(d.enforcement?.decisions||[]).filter(x=>x.type==='ban');
-    drawBlockList(activeDecisions,recentDenials);fetchBlocked();
+    drawBlockList(activeDecisions,recentDenials);if(!cmd.hidden)fetchBlocked();
   };
 })();
 
@@ -1289,4 +1298,4 @@ $('aiForceRefresh').addEventListener('click',aiForceRefresh);
 })();
 
 refresh();
-</script><script src="/jimmy-ui.js"></script><script src="/jimmy-action-plan.js"></script><script src="/netsec-patchmon-hub.js"></script><script src="/netsec-firewall-hub.js"></script><script src="/netsec-host-security-hub.js"></script><script src="/netsec-server-health.js"></script><script src="/mobile-ui.js"></script><script src="/netsec-v13.js"></script></body></html>
+</script><script src="/jimmy-ui.js"></script><script src="/jimmy-action-plan.js"></script><script src="/netsec-patchmon-hub.js"></script><script src="/netsec-firewall-hub.js"></script><script src="/netsec-host-security-hub.js"></script><script src="/netsec-server-health.js"></script><script src="/netsec-overview.js"></script><script src="/mobile-ui.js"></script><script src="/netsec-v13.js"></script></body></html>

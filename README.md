@@ -1,6 +1,8 @@
 # NetSec v1.6.0 — Proxmox security dashboard and Jimmy analyst
 
-## v1.6.0 Infrastructure Intelligence (staged)
+## v1.6.0 Infrastructure Intelligence and Operational Overview
+
+Seven functional workspaces (Overview, Defense, Infrastructure, Services, Intelligence, Investigations, Jimmy), graphical readiness and traffic charts, country map, resource meters and change watch. Legacy deep links are preserved.
 
 Dedicated Server Health page, read-only host inventory and bounded persistent history, separate infrastructure severity, scheduled Jimmy health review and command-centre styling. Explicit host collector setup is required; see [Server Health](docs/SERVER_HEALTH.md). No host changes are performed by the LXC updater.
 

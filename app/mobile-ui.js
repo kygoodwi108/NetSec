@@ -39,15 +39,16 @@
   jimmy.type = 'button';
   jimmy.addEventListener('click', () => navigate('jimmy'));
   glance.append(jimmy);
-  command.querySelector('.hub-sectionhead')?.after(glance);
+  if(!document.getElementById('missionStatus'))command.querySelector('.hub-sectionhead')?.after(glance);
+  else {glance.hidden=true;command.append(glance);}
 
   const dock = node('nav', 'mobile-dock');
   dock.setAttribute('aria-label', 'Mobile dashboard navigation');
   const definitions = [
     ['command', '⌂', 'Home'],
-    ['jimmy', '✦', 'Jimmy'],
-    ['intel', '◎', 'IPs'],
-    ['investigate', '≡', 'Events']
+    ['defense', '▥', 'Defense'],
+    ['health', '▤', 'Health'],
+    ['jimmy', '✦', 'Jimmy']
   ];
   const buttons = new Map();
   const makeButton = ([key, icon, label]) => {
@@ -77,7 +78,7 @@
   moreMenu.id = 'netsecMobileMore';
   moreMenu.hidden = true;
   moreMenu.setAttribute('aria-label', 'Other dashboard pages');
-  for (const [key, label, icon] of [['health', 'Server Health', '▤'], ['traffic', 'Traffic analytics', '▥']]) {
+  for (const [key, label, icon] of [['services', 'Services', '▤'], ['intel', 'Intelligence', '◎'], ['investigate', 'Investigations', '≡']]) {
     const item = node('button', 'mobile-more-item', `${icon}  ${label}`);
     item.type = 'button';
     item.dataset.mobileTab = key;
@@ -116,7 +117,7 @@
       if (selected) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     }
-    const inMore = current === 'traffic' || current === 'health';
+    const inMore = ['services','intel','investigate','traffic'].includes(current);
     more.classList.toggle('active', inMore);
     if (inMore) more.setAttribute('aria-current', 'page');
     else more.removeAttribute('aria-current');
