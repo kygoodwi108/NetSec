@@ -218,7 +218,9 @@ def chat_model(report,question,history,feedback,firewall_status=None):
         payload={'model':model,'stream':False,'max_tokens':4096 if attempt==0 else 6144,
                  'messages':messages}
         if kind=='openwebui':
-            payload['options']={'think':False,'num_ctx':16384}
+            # Inherit the paired model's configured context in Open WebUI/Ollama.
+            # Forcing a context here can reload a GPU-resident runner unnecessarily.
+            payload['options']={'think':False}
         url,payload=AP.adapt_chat_request(base+'/api/chat/completions',payload) if kind=='openai' else (base+'/api/chat/completions',payload)
         req=Request(url,data=json.dumps(payload).encode(),headers={'Authorization':'Bearer '+key,
                     'Content-Type':'application/json','Accept':'application/json'},method='POST')

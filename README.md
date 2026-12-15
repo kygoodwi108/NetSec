@@ -1,6 +1,10 @@
-# NetSec v1.5.2 — Proxmox security dashboard and Jimmy analyst
+# NetSec v1.5.3 — Proxmox security dashboard and Jimmy analyst
 
 **Release source; back up existing installations before deploying and confirm CI and release checks.** Source includes the NetSec 3.8.5-derived security dashboard, generic server monitoring, evidence-calibrated local/cloud AI, optional independent CrowdSec engine and host bouncer, and a mobile-ready Jimmy analyst workspace.
+
+## v1.5.3 Automatic model context inheritance
+
+Jimmy chat, retry, scheduled assessments and source analysis leave context allocation to the configured AI provider. Open WebUI applies the selected workspace model's saved context settings; if unset, its provider defaults apply. No fixed NetSec context, automatic allocation of the theoretical model maximum, model restart, or extra metadata request. Set your preferred context once on the paired model. Existing host collectors do not need reinstallation.
 
 ## v1.5.1 Host Security log coverage
 
