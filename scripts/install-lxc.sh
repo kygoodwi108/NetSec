@@ -2,12 +2,13 @@
 # NetSec self-contained application install on a Debian 12/13 LXC (not the Proxmox host).
 set -Eeuo pipefail
 MODE=${1:-}
-[[ "$MODE" == --fresh || "$MODE" == --upgrade ]] || { echo "Usage: bash scripts/install-lxc.sh --fresh|--upgrade" >&2; exit 2; }
-[[ ${EUID} -eq 0 ]] || { echo 'Run as root INSIDE intended NetSec LXC.' >&2; exit 2; }
+[[ "$MODE" == --fresh || "$MODE" == --upgrade || "$MODE" == --check-release ]] || { echo "Usage: bash scripts/install-lxc.sh --fresh|--upgrade|--check-release" >&2; exit 2; }
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 [[ -r "$HERE/VERSION" && -r "$HERE/app/app.py" ]] || { echo 'Release directory incomplete' >&2; exit 2; }
 RELEASE_VERSION=$(tr -d '\r\n' < "$HERE/VERSION")
-[[ "$RELEASE_VERSION" =~ ^1\.(4|5)\.[0-9]+$ ]] || { echo "Unsupported NetSec release version: $RELEASE_VERSION" >&2; exit 2; }
+[[ "$RELEASE_VERSION" =~ ^1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo "Unsupported NetSec release version: $RELEASE_VERSION" >&2; exit 2; }
+if [[ "$MODE" == --check-release ]]; then printf 'Release preflight PASS: %s\n' "$RELEASE_VERSION"; exit 0; fi
+[[ ${EUID} -eq 0 ]] || { echo 'Run as root INSIDE intended NetSec LXC.' >&2; exit 2; }
 APP=/opt/server-status
 STATE=/var/lib/server-status
 EXISTING=0

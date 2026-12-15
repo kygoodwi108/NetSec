@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+bash scripts/install-lxc.sh --check-release
 python3 -m unittest discover -s tests -v
 python3 -m compileall -q app
 

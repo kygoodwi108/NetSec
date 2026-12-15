@@ -30,7 +30,7 @@ for cmd in pct pveam pvesm python3 awk tar; do
   command -v "$cmd" >/dev/null || { echo "Missing required command: $cmd" >&2; exit 2; }
 done
 RELEASE_VERSION=$(tr -d '\r\n' < "$HERE/VERSION")
-[[ "$RELEASE_VERSION" =~ ^1\.4\.[0-9]+$ ]] || { echo "Unsupported source version: $RELEASE_VERSION" >&2; exit 2; }
+[[ "$RELEASE_VERSION" =~ ^1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo "Unsupported source version: $RELEASE_VERSION" >&2; exit 2; }
 [[ -f "$HERE/app/netsec_ai_provider.py" ]] || { echo 'Missing provider adapter' >&2; exit 2; }
 
 ask(){

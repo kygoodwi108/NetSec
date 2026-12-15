@@ -1,3 +1,8 @@
+# v1.6.1 — Installer compatibility hotfix
+
+- Accept stable v1.x versions in both installers instead of hard-coded minor release gates.
+- Execute a non-mutating release preflight in CI and during downloaded release validation; test accepted and rejected version strings against the real installer.
+
 # v1.6.0 — Infrastructure Intelligence and Operational Overview
 
 - Graphical opening dashboard, seven consolidated functional workspaces and legacy deep links.
