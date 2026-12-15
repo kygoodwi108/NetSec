@@ -1,4 +1,4 @@
-# NetSec v1.6.0 — Proxmox security dashboard and Jimmy analyst
+# NetSec v1.7.0 — BROKEN ARROW / Domain Intelligence
 
 ## v1.6.0 Infrastructure Intelligence and Operational Overview
 
@@ -135,3 +135,7 @@ Jimmy's evidence-linked findings appear as prioritized, read-only action cards, 
 ### v1.5.2 Jimmy source investigation
 
 Exact source lookups across full bounded host exports, not just top IP summaries; incomplete model replies are retried with a reduced context and fall back to a deterministic source report. No host collector reinstall needed.
+
+## BROKEN ARROW and domain intelligence
+
+Five independent bounded Jimmy assessments precede a summary-only command assessment. See [BROKEN ARROW](docs/BROKEN_ARROW.md) for the opt-in host controller, independent evidence requirements, recovery, and coverage limits. Installation does not arm or isolate the host.

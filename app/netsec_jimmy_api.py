@@ -186,7 +186,9 @@ def chat_model(report,question,history,feedback,firewall_status=None):
     previous=STORE.recent_reports(limit=5)
     older=[{k:item.get(k) for k in ('updated_at','severity','summary','risk_assessment')}
            for item in previous if item.get('updated_at')!=report.get('updated_at')][:4]
-    context={'current_assessment':evidence,'previous_assessments_historical':older,
+    context={'current_assessment':evidence,
+             'command_assessment':report.get('command_assessment'),
+             'domain_reports':{k:{x:v.get(x) for x in ('state','severity','summary','time')} for k,v in (report.get('domain_reports') or {}).items() if isinstance(v,dict)},'previous_assessments_historical':older,
              'operator_supplied_unverified_context':feedback[:12],
              'bounded_current_checks':approved_read_only_checks(),
              'historical_rolling_24h_snapshots':historical_comparison(),

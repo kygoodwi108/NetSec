@@ -24,6 +24,8 @@ import netsec_intel as NI  # NetSec v3 intelligence
 import netsec_firewall as FW
 import netsec_host_security as HS
 import netsec_server_health as HEALTH
+import netsec_domain_analysis as DOM
+import netsec_patchmon_intel as PMI
 import netsec_evidence as IE  # NetSec v3.1 incident evidence
 import netsec_jimmy_context as JC  # NetSec v3.4 operator context
 import netsec_jimmy_checks as JCHECK  # Fixed autonomous read-only checks
@@ -216,12 +218,13 @@ def main():
     status_url=f'http://{host}:{int(cfg.get("port",8787))}/api/status'
     try:
         status=http_json(status_url,timeout=25)
-        if (status.get('traffic') or {}).get('log_files_readable',0) < 1:
-            raise RuntimeError('No readable Nginx logs; cannot assess risk')
+        # A missing Nginx feed must not prevent other domains from reporting.
         telemetry=metrics_for_model(status)
         telemetry['firewall_intelligence']=FW.for_model(FW.correlate(FW.snapshot(),status))
         telemetry['host_security']=HS.for_model(HS.snapshot())
         telemetry['server_health']=HEALTH.for_model(HEALTH.snapshot())
+        try:telemetry['patchmon']=PMI.for_model(PMI.snapshot(cfg.get('patchmon_url')))
+        except Exception:telemetry['patchmon']={'state':'unavailable'}
         telemetry['security_intelligence']=SEC.snapshot((status.get('geo') or {}).get('countries') or [], status.get('enforcement') or NI.read_enforcement())
         telemetry['operator_context']=JC.build_context(status,cfg)
         # Operator feedback is persistent and timestamped, but remains an
@@ -270,9 +273,11 @@ def main():
                 raise RuntimeError('Use HTTPS for a DNS hostname') from None
         if not key: raise RuntimeError('NETSEC_AI_KEY / OWUI_KEY is unset')
         # NetSec v3.8.4: small evidence-first request with bounded JSON fallback.
-        advice, response_meta, verified_metrics = R384.analyze_model(
-            telemetry, verification, status, model, base, key, http_json,
-            validate_reply, J37.extract_json_object)
+        verified_metrics=R384.evidence(telemetry,verification,status)
+        domains=DOM.cycle(telemetry,verified_metrics,base,key,model,atomic_json)
+        command=domains['command']
+        advice={k:command[k] for k in ('severity','summary','observations','recommended_actions','confidence')}
+        response_meta={'version':'domain-synthesis-v170','domain_calls':len(DOM.DOMAINS),'synthesis_calls':1,'state':domains['state']}
         advice=J37.reconcile(advice,verification,status)
         advice=R384.calibrate(advice,verified_metrics)
         risk_assessment=advice.pop('risk_assessment')
@@ -296,6 +301,8 @@ def main():
             'severity_before':prev_severity or 'none', 'severity_after':report['severity'],
             'reason':'Calibrated from current bounded verification; feedback alone cannot change proven event severity'}
         report['findings']=dynamic_findings
+        report['command_assessment']=domains['command']
+        report['domain_reports']=domains['domains']
         report['security_intelligence']=telemetry.get('security_intelligence',{})
         report['host_security']=telemetry.get('host_security',{})
         report['server_health']=telemetry.get('server_health',{})

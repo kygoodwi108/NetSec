@@ -1,3 +1,9 @@
+# v1.7.0 — BROKEN ARROW / Domain Intelligence
+
+- Separate Defense, Infrastructure, Services, Intelligence and Investigations model calls, followed by a summary-only command synthesis. Failures remain explicit.
+- Optional root-managed simulation and containment controller; independently verified evidence is required for autonomous activation. Local code-gated restoration, persistent latch, separate IPv4 LAN and bridge filtering, and read-only status.
+- No offensive operations, automated arming or firewall changes by the LXC updater.
+
 # v1.6.1 — Installer compatibility hotfix
 
 - Accept stable v1.x versions in both installers instead of hard-coded minor release gates.
