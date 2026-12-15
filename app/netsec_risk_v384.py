@@ -98,6 +98,7 @@ def evidence(telemetry, verification, status):
         'security_intelligence':telemetry.get('security_intelligence') or {},
         'firewall_intelligence':telemetry.get('firewall_intelligence') or {},
         'host_security':telemetry.get('host_security') or {},
+        'server_health':{k:(telemetry.get('server_health') or {}).get(k) for k in ('state','severity','findings','generated_at')},
         'sampled_backend_errors':backend_count,
         'sampled_crowdsec_timer_errors':timer_count,
         'recent_backend_errors':recent_backend,
@@ -123,6 +124,7 @@ def evidence(telemetry, verification, status):
 def compact_context(e):
     return {'observations':e,'rules':[
         'Blocked attacks are not proof of compromise',
+        'Infrastructure severity is separate from intrusion severity; kernel faults alone are not evidence of an attack',
         'CrowdSec timer errors and backend upstream errors are independent',
         'Authentication success or sudo use may be authorized; no host event alone establishes compromise']}
 

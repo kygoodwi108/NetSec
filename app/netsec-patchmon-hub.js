@@ -12,6 +12,7 @@ let lastLoad=0, busy=false;
 function set(id, value){const n=el(id);if(n)n.textContent=String(value??'—');}
 function summary(value){return Number.isFinite(value)?value.toLocaleString():'—';}
 function render(data){
+  window.dispatchEvent(new CustomEvent('netsec:patch',{detail:data}));
   const state=data.state||'unavailable', hosts=el('patchmonHubHosts');
   if(!hosts)return;
   const link=el('patchmonHubLink');
@@ -79,7 +80,8 @@ el('patchmonHubAsk')?.addEventListener('click',()=>{
  const nav=document.querySelector('.nav [data-hub-tab="jimmy"]');nav?.click();
  const q=el('jimmyQuestion');if(q){q.value='Analyze the latest PatchMon host inventory: identify specific hosts with security updates, stale agents and reboots, and name verified outdated packages where available. Prioritize legitimate concerns and explain uncertainty. Do not execute changes.';q.focus();}
 });
-document.querySelector('.nav [data-hub-tab="command"]')?.addEventListener('click',()=>load());
-if(!document.getElementById('hub-tab-command')?.hidden)load(true);
-setInterval(()=>{if(!el('hub-tab-command')?.hidden)load();},60000);
+const visible=()=>['command','services'].some(k=>!el('hub-tab-'+k)?.hidden);
+window.addEventListener('netsec:tab',e=>{if(['command','services'].includes(e.detail))load();});
+if(visible())load(true);
+setInterval(()=>{if(visible())load();},60000);
 })();

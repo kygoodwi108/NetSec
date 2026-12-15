@@ -23,6 +23,7 @@ import netsec_jimmy_store as JSTORE
 import netsec_intel as NI  # NetSec v3 intelligence
 import netsec_firewall as FW
 import netsec_host_security as HS
+import netsec_server_health as HEALTH
 import netsec_evidence as IE  # NetSec v3.1 incident evidence
 import netsec_jimmy_context as JC  # NetSec v3.4 operator context
 import netsec_jimmy_checks as JCHECK  # Fixed autonomous read-only checks
@@ -220,6 +221,7 @@ def main():
         telemetry=metrics_for_model(status)
         telemetry['firewall_intelligence']=FW.for_model(FW.correlate(FW.snapshot(),status))
         telemetry['host_security']=HS.for_model(HS.snapshot())
+        telemetry['server_health']=HEALTH.for_model(HEALTH.snapshot())
         telemetry['security_intelligence']=SEC.snapshot((status.get('geo') or {}).get('countries') or [], status.get('enforcement') or NI.read_enforcement())
         telemetry['operator_context']=JC.build_context(status,cfg)
         # Operator feedback is persistent and timestamped, but remains an
@@ -296,6 +298,7 @@ def main():
         report['findings']=dynamic_findings
         report['security_intelligence']=telemetry.get('security_intelligence',{})
         report['host_security']=telemetry.get('host_security',{})
+        report['server_health']=telemetry.get('server_health',{})
         atomic_json(OUT_FILE,report)
         AR.succeeded(report)
         try:

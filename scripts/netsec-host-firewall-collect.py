@@ -14,7 +14,7 @@ import netsec_firewall as FW
 
 def read_stream(stream, now):
     filters = ['_TRANSPORT=kernel'] if stream == 'ufw' else [
-        '_COMM=sshd', '+', '_COMM=sshd-session', '+', 'SYSLOG_IDENTIFIER=sshd']
+        '_COMM=sshd', '+', '_COMM=sshd-session', '+', 'SYSLOG_IDENTIFIER=sshd', '+', 'SYSLOG_IDENTIFIER=sshd-session']
     grep = r'\[UFW BLOCK\]' if stream == 'ufw' else r'^(Failed|Accepted) '
     cmd = ['journalctl', '--no-pager', '--quiet', '--output=json',
            '--output-fields=MESSAGE,__REALTIME_TIMESTAMP', '--since=@' + str(now-86400),

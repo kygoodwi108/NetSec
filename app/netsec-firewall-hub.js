@@ -1,7 +1,7 @@
 /* Authenticated host firewall intelligence; never insert log-derived HTML. */
 (() => {
 'use strict';
-const parent=document.getElementById('patchmonHubPanel');
+const parent=document.getElementById('hub-tab-defense');
 if(!parent)return;
 const make=(tag,text='',cls='')=>{
  const node=document.createElement(tag);node.textContent=String(text??'');if(cls)node.className=cls;return node;
@@ -12,7 +12,7 @@ const state=make('p','Loading…','subtle tiny');
 const refresh=make('button','↻ Refresh','btn');refresh.type='button';
 const ask=make('button','✦ Ask Jimmy','btn');ask.type='button';
 const controls=make('div','','row');controls.append(refresh,ask);
-const body=make('div');panel.append(title,state,controls,body);parent.after(panel);
+const body=make('div');panel.append(title,state,controls,body);parent.append(panel);
 function table(headers,rows){
  const wrap=make('div','','table-scroll'),t=make('table','','hub-table');
  const head=make('thead'),hr=make('tr');headers.forEach(h=>hr.append(make('th',h)));head.append(hr);t.append(head);
@@ -53,6 +53,6 @@ ask.addEventListener('click',()=>{
  const q=document.getElementById('jimmyQuestion');
  if(q){q.value='Analyze recent UFW blocks, scan-like activity, SSH failures and acceptances. Correlate sources where available, distinguish blocked traffic and successful authentication from proven intrusion, and explain coverage gaps.';q.focus();}
 });
-document.querySelector('.nav [data-hub-tab="command"]')?.addEventListener('click',()=>load());
-if(!document.getElementById('hub-tab-command')?.hidden)load(true);setInterval(()=>{if(!document.getElementById('hub-tab-command')?.hidden)load();},60000);
+window.addEventListener('netsec:tab',e=>{if(e.detail==='defense')load();});
+if(!document.getElementById('hub-tab-defense')?.hidden)load(true);setInterval(()=>{if(!document.getElementById('hub-tab-defense')?.hidden)load();},60000);
 })();

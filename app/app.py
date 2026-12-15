@@ -21,6 +21,7 @@ from pathlib import Path
 import re
 import sqlite3
 import threading
+import tempfile
 import time
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -41,6 +42,7 @@ import netsec_jimmy_api as JAPI
 import netsec_patchmon_intel as PMI
 import netsec_firewall as FW
 import netsec_host_security as HS
+import netsec_server_health as HEALTH
 from netsec_log_cache import ParsedLogCache
 
 DIR = os.path.dirname(os.path.abspath(__file__))
@@ -61,6 +63,8 @@ PROBE_RE = re.compile(r'(?:/\.env(?:[./?]|$)|/\.git(?:/|$)|/wp-login\.php|/wp-ad
 DATA_LOCK = threading.Lock()
 CACHE = {'at': 0.0, 'value': None, 'generation': 0}
 CACHE_SECONDS = 25
+PERF_LOCK = threading.Lock()
+PERF_SAMPLES = collections.deque(maxlen=200)
 MAX_STALE_SECONDS = 120
 REFRESH_LOCK = threading.Lock()
 PARSED_LOGS = ParsedLogCache()
@@ -428,12 +432,48 @@ def snapshot(scope='unknown',allow_stale=False):
     return focused
 
 
+def health_runtime():
+    with DATA_LOCK:
+        data={'snapshot_age_seconds':round(time.monotonic()-CACHE['at'],1) if CACHE['value'] is not None else None}
+        cached=(CACHE['value'] or {}).get('all') or {}
+        services=[{'name':str(v.get('name',''))[:100],'status':v.get('status'),'latency_ms':v.get('latency_ms')} for v in (cached.get('services') or [])[:80]]
+        cs=cached.get('crowdsec') or {}
+    data['parsed_cache']=PARSED_LOGS.stats()
+    with PERF_LOCK:
+        samples=list(PERF_SAMPLES)
+    data['status_api_samples']=len(samples)
+    data['status_api_p95_ms']=round(sorted(samples)[max(0,(95*len(samples)+99)//100-1)],1) if samples else None
+    data['time']=int(time.time())
+    data['state']='ready'
+    # No service hostnames, URLs, IPs or raw events in the model runtime file.
+    data['services']={'total':len(services),'down':sum(x['status']=='down' for x in services),
+                      'max_latency_ms':max((x['latency_ms'] for x in services if isinstance(x['latency_ms'],(int,float))),default=None)}
+    enforcement=NI.read_enforcement()
+    data['crowdsec']={'enforcement_state':enforcement.get('state'),
+                      'decision_sample_count':len(enforcement.get('decisions') or []),
+                      'alert_sample_count':len(cs.get('alerts') or [])}
+    return data,services
+
+def export_health_runtime():
+    data,_=health_runtime()
+    path=HEALTH.RUNTIME_PATH
+    fd,tmp=tempfile.mkstemp(dir=path.parent,prefix='.health-runtime-')
+    try:
+        with os.fdopen(fd,'w') as f:json.dump(data,f,separators=(',',':'))
+        os.replace(tmp,path)
+    finally:
+        if os.path.exists(tmp):os.unlink(tmp)
+
 def warm_snapshots():
     """Warm server-side snapshots independently of browser navigation."""
+    health_at=0
     while True:
         try:
             refresh_snapshot()
             NC.cached_stats(_files,_parsed_lines,_parsed_identity)
+            if time.monotonic()-health_at>=60:
+                health_at=time.monotonic()
+                export_health_runtime()
         except Exception as exc:
             print('NetSec background refresh:',type(exc).__name__,flush=True)
         time.sleep(5)
@@ -456,6 +496,13 @@ class Handler(BaseHTTPRequestHandler):
         etag=None
         if path in ('/api/jimmy/workspace','/api/push/status'):
             return JAPI.get(self,path)
+        if path == '/api/integrations/server-health':
+            if not NPA.require(self,write=False):return
+            result=HEALTH.page()
+            result['netsec_runtime'],result['service_checks']=health_runtime()
+            result['firewall_events']=FW.for_model(FW.snapshot())
+            result['host_security']=HS.for_model(HS.snapshot())
+            return JAPI.send(self,200,result)
         if path == '/api/integrations/host-security':
             if not NPA.require(self,write=False):return
             return JAPI.send(self,200,HS.snapshot())
@@ -533,7 +580,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path == '/api/status':
             try:
                 scope = parse_qs(self.path.partition('?')[2]).get('scope',['unknown'])[0]
+                started=time.monotonic()
                 b = json.dumps(snapshot(scope,allow_stale=True), ensure_ascii=False,separators=(',',':')).encode('utf8')
+                with PERF_LOCK:PERF_SAMPLES.append((time.monotonic()-started)*1000)
                 self.send_response(200)
             except Exception as e:
                 print('NetSec API error:', repr(e), flush=True)
@@ -541,7 +590,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(500)
             mime = 'application/json; charset=utf-8'
         elif path in ('/', '/index.html', '/world.svg', '/manifest.webmanifest',
-                      '/sw.js', '/jimmy-ui.js', '/jimmy-action-plan.js', '/netsec-patchmon-hub.js', '/netsec-firewall-hub.js', '/netsec-host-security-hub.js', '/netsec-v13.js', '/mobile-ui.js', '/mobile.css', '/offline.html', '/icon-192.png', '/icon-512.png'):
+                      '/sw.js', '/jimmy-ui.js', '/jimmy-action-plan.js', '/netsec-patchmon-hub.js', '/netsec-firewall-hub.js', '/netsec-host-security-hub.js', '/netsec-server-health.js', '/netsec-overview.js', '/command-centre.css', '/netsec-v13.js', '/mobile-ui.js', '/mobile.css', '/offline.html', '/icon-192.png', '/icon-512.png'):
             name = 'index.html' if path in ('/', '/index.html') else path.lstrip('/')
             with open(os.path.join(DIR, name), 'rb') as f:
                 b = f.read()
@@ -567,6 +616,9 @@ class Handler(BaseHTTPRequestHandler):
                     'netsec-patchmon-hub.js':'text/javascript; charset=utf-8',
                     'netsec-firewall-hub.js':'text/javascript; charset=utf-8',
                     'netsec-host-security-hub.js':'text/javascript; charset=utf-8',
+                    'netsec-server-health.js':'text/javascript; charset=utf-8',
+                    'netsec-overview.js':'text/javascript; charset=utf-8',
+                    'command-centre.css':'text/css; charset=utf-8',
                     'netsec-v13.js':'text/javascript; charset=utf-8',
                     'mobile-ui.js':'text/javascript; charset=utf-8',
                     'mobile.css':'text/css; charset=utf-8',

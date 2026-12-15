@@ -1,0 +1,9 @@
+[Unit]
+Description=Review infrastructure changes with Jimmy
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=15min
+AccuracySec=30s
+Unit=netsec-health-ai.service
+[Install]
+WantedBy=timers.target

@@ -11,6 +11,8 @@ class ParsedLogCache:
         self.max_rows=max_rows
         self.max_files=max_files
         self.rows=0
+        self.hits=0
+        self.misses=0
         self.entries=collections.OrderedDict()
         self.lock=threading.Lock()
 
@@ -26,8 +28,10 @@ class ParsedLogCache:
             if entry and entry[0]==sig:
                 self.entries.move_to_end(path)
                 cached=entry[1]
+                self.hits+=1
             else:
                 cached=None
+                self.misses+=1
         if cached is not None:
             yield from cached
             return
@@ -56,3 +60,7 @@ class ParsedLogCache:
             if self.max_files>0 and len(cached)<=self.max_rows:
                 self.entries[path]=(sig,cached)
                 self.rows+=len(cached)
+
+    def stats(self):
+        with self.lock:
+            return {'hits':self.hits,'misses':self.misses,'cached_rows':self.rows,'cached_files':len(self.entries),'max_rows':self.max_rows,'max_files':self.max_files}

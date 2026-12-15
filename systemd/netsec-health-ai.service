@@ -1,0 +1,21 @@
+[Unit]
+Description=Jimmy infrastructure health assessment
+After=server-status.service network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+User=statusdash
+Group=statusdash
+WorkingDirectory=/opt/server-status
+EnvironmentFile=/etc/netsec-ai.env
+Environment=STATUS_CONFIG=/opt/server-status/config.json
+ExecStart=/usr/bin/python3 /opt/server-status/netsec_health_ai.py
+TimeoutStartSec=240
+UMask=0027
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/server-status/ai
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
