@@ -65,6 +65,14 @@ def run_status():
     }
 
 
+def domain_progress():
+    d=_read_json(BASE/'domain-latest.json') or {}
+    if d.get('schema')!=1 or not isinstance(d.get('domains'),dict):return {}
+    if not isinstance(d.get('started_at'),int) or not 0<=time.time()-d['started_at']<=35*60:
+        return {'state':'stale','domains':d.get('domains',{}),'command':d.get('command',{})}
+    return d
+
+
 def ai_report():
     """Serve the last valid report, clearly marked stale, plus latest attempt."""
     d = _read_json(BASE / 'latest.json')
@@ -72,8 +80,10 @@ def ai_report():
         if AR.recover_success():
             d = _read_json(BASE / 'latest.json')
     attempt = _read_json(AR.LAST_ATTEMPT) or {}
+    progress=domain_progress()
     if not d or d.get('state') != 'ready':
         return {
+            'domain_progress':progress,
             'state': 'not_configured', 'severity': 'unknown',
             'summary': 'No successful AI assessment is available yet.',
             'last_attempt': {k: attempt.get(k) for k in ('state','at','error') if k in attempt},
@@ -107,6 +117,7 @@ def ai_report():
     data['model_response'] = d.get('model_response') or {}
     data['command_assessment'] = d.get('command_assessment') or {}
     data['domain_reports'] = d.get('domain_reports') or {}
+    data['domain_progress'] = progress
     data['operator_feedback_context'] = d.get('operator_feedback_context') or {}
     return data
 

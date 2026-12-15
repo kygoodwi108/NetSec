@@ -87,6 +87,10 @@ def cycle(t,e,base,key,model,write,call=request,clock=time.time):
         at=int(clock())
         try:report=ask(name,groups[name],base,key,model,call)
         except Exception as exc:report={'state':'unavailable','severity':'unknown','summary':'Domain analysis unavailable: '+type(exc).__name__,'confidence':'low','observations':[],'recommended_actions':[]}
+        if name=='infrastructure' and (t.get('server_health') or {}).get('state') not in ('ready','partial'):
+            report.update(severity='unknown',confidence='low',summary='Current host telemetry unavailable; '+report['summary'][:280])
+        if name=='defense' and not t.get('log_files_readable') and (t.get('firewall_intelligence') or {}).get('state') not in ('ready','partial'):
+            report.update(severity='unknown',confidence='low')
         report.update(time=int(clock()),started_at=at,source_time=t.get('generated_at'),cycle_id=cycle_id)
         result['domains'][name]=report
         write(OUT/'domain-latest.json',result)
@@ -96,6 +100,8 @@ def cycle(t,e,base,key,model,write,call=request,clock=time.time):
     summary={name:{k:r.get(k) for k in ('state','severity','summary','observations','recommended_actions','confidence','time')} for name,r in result['domains'].items()}
     try:command=ask('command',{'domain_outcomes':summary},base,key,model,call)
     except Exception as exc:command={'state':'unavailable','severity':'unknown','summary':'Command synthesis unavailable: '+type(exc).__name__,'observations':[],'recommended_actions':[],'confidence':'low','containment_requested':False}
+    if any(r['state']!='ready' or r['severity']=='unknown' for r in result['domains'].values()) and command['severity']=='green':
+        command.update(severity='unknown',confidence='low')
     command.update(time=int(clock()),cycle_id=cycle_id)
     result.update(command=command,state='ready' if command['state']=='ready' and all(x['state']=='ready' for x in result['domains'].values()) else 'partial',completed_at=int(clock()))
     write(OUT/'domain-latest.json',result)

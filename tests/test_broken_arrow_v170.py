@@ -17,7 +17,7 @@ class Domain(unittest.TestCase):
             evidence=json.loads(payload['messages'][1]['content']);calls.append(evidence)
             return {'choices':[{'finish_reason':'stop','message':{'content':json.dumps({'severity':'red','summary':'review','observations':[],'recommended_actions':[],'confidence':'medium','containment_requested':True})}}]}
         def write(p,d):writes[p.name]=json.loads(json.dumps(d))
-        report=D.cycle({'firewall_intelligence':{'sentinel':'fw'},'server_health':{'memory':{'sentinel':'ram'}},'patchmon':{'sentinel':'patch'},'top_ips':[{'sentinel':'traffic'}],'host_security':{'sentinel':'host'}},{},'http://test','x','jimmy',write,call,clock=lambda:1000)
+        report=D.cycle({'log_files_readable':1,'firewall_intelligence':{'sentinel':'fw'},'server_health':{'memory':{'sentinel':'ram'}},'patchmon':{'sentinel':'patch'},'top_ips':[{'sentinel':'traffic'}],'host_security':{'sentinel':'host'}},{},'http://test','x','jimmy',write,call,clock=lambda:1000)
         self.assertEqual(len(calls),6)
         self.assertEqual(set(report['domains']),set(D.DOMAINS))
         self.assertIn('firewall_intelligence',calls[0])

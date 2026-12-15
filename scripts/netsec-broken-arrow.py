@@ -160,7 +160,9 @@ def persist(s,action):
 def latch(conf,s,incident=None):
     s.update(active=True,activated_at=int(time.time()),active_incident=incident,rules_loaded=False,last_decision='activation_pending')
     persist(s,'latched before applying rules')
-    apply(conf)
+    try:apply(conf)
+    except Exception:
+        s['last_decision']='enforcement_error';persist(s,'enforcement error');export(conf,s);raise
     s.update(rules_loaded=True,last_decision='active')
     persist(s,'containment tables loaded (end-to-end coverage not independently proved)')
 
@@ -188,6 +190,7 @@ def main():
         fcntl.flock(lock,fcntl.LOCK_EX)
         if args.action=='init':
             if CONF.exists() or STATE.exists():raise ValueError('Already initialized; existing latch and code preserved')
+            if existing_tables():raise ValueError('Dedicated table names already exist; investigate before initialization')
             if not args.ctid or not 100<=args.ctid<=999999999:raise ValueError('Invalid CTID')
             network=lan(args.lan)
             code=getpass.getpass('Set a strong recovery code (at least 12 characters): ')
@@ -221,9 +224,13 @@ def main():
             persist(s,'operator restored; simulation mode')
         elif args.action=='poll':
             if s.get('active'):
-                # Reassert if another tool removed either dedicated table. No auto clear.
-                if existing_tables()!={'inet','bridge'}:apply(conf)
-                s['rules_loaded']=True;save(STATE,s)
+                # Atomically reassert the entire dedicated ruleset, not only table names.
+                # No auto clear. A failed reapplication is never reported as confirmed.
+                s['rules_loaded']=False;save(STATE,s)
+                try:apply(conf)
+                except Exception:
+                    s['last_decision']='enforcement_error';save(STATE,s);export(conf,s);raise
+                s['rules_loaded']=True;s['last_decision']='active';save(STATE,s)
             else:
                 req=proposal(conf);out,incident=decision(s.get('mode'),req,load(EVIDENCE),int(time.time()),s)
                 if out in ('activate','would_activate','simulation_unverified','denied_unverified'):

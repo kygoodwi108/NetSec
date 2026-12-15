@@ -25,11 +25,11 @@ async function load(){
  finally{busy=false;}
 }
 function reports(d){
- const a=d.ai||{},items=a.domain_reports||{},command=a.command_assessment||{};
- domains.replaceChildren(el('h2','Jimmy / Independent domain assessments'));
+ const a=d.ai||{},progress=a.domain_progress||{},items=progress.domains||a.domain_reports||{},command=progress.state==='running'?{}:progress.command||a.command_assessment||{};
+ domains.replaceChildren(el('h2','Jimmy / Independent domain assessments'),el('p','Cycle: '+String(progress.state||a.state||'unavailable').toUpperCase()+' · '+Object.keys(items).length+' / 5 domain reports','subtle tiny'));
  const summary=el('div',null,'ba-domain-grid');
  for(const key of ['defense','infrastructure','services','intelligence','investigations']){
-  const r=items[key]||{},card=el('article',null,'ba-domain');card.append(el('h3',key.toUpperCase()),el('strong',String(r.severity||'unknown').toUpperCase()),el('p',r.summary||'No completed domain report'),el('p',String(r.state||'unavailable').toUpperCase()+' · '+when(r.time),'subtle tiny'));
+  const r=items[key]||{},card=el('article',null,'ba-domain');card.append(el('h3',key.toUpperCase()),el('strong',String(r.severity||'unknown').toUpperCase()),el('p',r.summary||'No completed domain report'),el('p',String(progress.state==='stale'?'stale':r.state||'unavailable').toUpperCase()+' · '+when(r.time),'subtle tiny'));
   for(const action of (r.recommended_actions||[]).slice(0,3))card.append(el('p',action,'subtle tiny'));summary.append(card);
  }
  domains.append(summary,el('h3','COMMAND ASSESSMENT'),el('p',command.summary||'Awaiting synthesis'),el('p',String(command.state||'unavailable').toUpperCase()+' · '+when(command.time),'subtle tiny'));
