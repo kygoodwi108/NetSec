@@ -564,7 +564,7 @@ async function aiForceRefresh(){
       const s=await sr.json();
       if(s.ai&&requested===globalPeriod)aiShowState(s.ai);
       const at=Date.parse(s.last_attempt?.at||'')||0;
-      if(at>=queuedAt-1000 && !s.busy && ['ready','error'].includes(s.last_attempt?.state)){
+      if(at>=queuedAt-1000 && !s.busy && ['ready','error'].includes(s.last_attempt?.state) && (s.last_attempt?.state==='error'||s.latest_window===requested)){
         complete=true;
         aiRefreshMessage(s.last_attempt.state==='ready'?
           'Jimmy finished the new assessment.':

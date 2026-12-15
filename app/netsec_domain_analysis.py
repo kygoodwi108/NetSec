@@ -88,7 +88,7 @@ def cycle(t,e,base,key,model,write,call=request,clock=time.time):
             for key in list(group):
                 if key.endswith('_24h'): group[key[:-4]+'_selected_period']=group.pop(key)
         groups[name]={'analysis_period':window,'period_start':t.get('window_start'),
-            'coverage_note':'Historical access events follow the selected period. Live health, active bans, patch inventory and fixed-window host feeds retain their own coverage; do not relabel them.',**group}
+            'coverage_note':'Historical access and retained host events follow the selected period where available. Current health, active bans and fixed 15-minute or one-hour safety checks remain live; longer host periods may be incomplete.',**group}
     # Retire any unconsumed request before a new cycle. A failed cycle cannot create one.
     write(OUT/'broken-arrow-request.json',{'schema':1,'requested':False,'time':int(clock()),'cycle_id':cycle_id})
     for name in DOMAINS:
