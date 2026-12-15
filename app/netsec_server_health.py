@@ -35,6 +35,13 @@ def snapshot(path=None,now=None):
     active=[x for x in recent if boot and x.get('boot')==boot]
     taint=fast.get('taint')
     if current:
+        transport=[x for x in events if x.get('kind')=='sata_transport' and x.get('boot')==boot and 0<=now-x['time']<=72*3600]
+        if transport:
+            ports=sorted({x.get('device') for x in transport if isinstance(x.get('device'),str)})
+            mapped=[str(x.get('device'))+' ('+str(x.get('ata_port'))+')' for x in slow.get('disks') or [] if x.get('ata_port') in ports]
+            finding('amber','sata_transport','SATA command failures or link resets on current boot: '+', '.join(mapped or ports or ['unmapped port'])+'. Check drive, cable, power and backup task outcome; disk failure not established.')
+        mount=[x for x in events if x.get('kind')=='filesystem_mount_warning' and x.get('boot')==boot and 0<=now-x['time']<=72*3600]
+        if mount:finding('amber','filesystem_mount_warning','EXT4 multi-mount protection warnings observed on current boot. Review storage and shutdown history; warning alone is not corruption.')
         if active or isinstance(taint,int) and taint&(128|512):
             finding('red','kernel_current','Kernel fault, warning taint or severe event on current boot. Preserve evidence and investigate; cause not proven.')
         elif recent:
@@ -106,7 +113,7 @@ def for_model(d):
             'backup':{'state':(d.get('coverage') or {}).get('backup'),'archive_count':len((s.get('backup') or {}).get('latest',[])),'integrity':'unverified'},
             'ufw':{k:(s.get('firewall') or {}).get(k) for k in ('active','logging','defaults')},
             'vpn':{'state':(d.get('coverage') or {}).get('vpn'),'leak_test':'not_performed'},
-            'events':[{k:x.get(k) for k in ('time','kind')} for x in d.get('events',[])[-12:]],
+            'events':[{k:x.get(k) for k in ('time','kind','device')} for x in d.get('events',[])[-12:]],
             'changes':[x for x in d.get('changes',[]) if x.get('field')!='boot'][-8:],
             'limitations':d.get('limitations',[])}
 

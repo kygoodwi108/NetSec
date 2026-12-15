@@ -51,7 +51,7 @@ function render(){
  const risk=live?d.risk?.level||'unknown':'unknown',healthLevel=healthy?h.severity||'unknown':'unknown';
  root.replaceChildren();const ribbon=node('div',null,'mission-ribbon');
  ribbon.append(tile('Threat posture',risk,live?(d.risk?.label||'Observed web traffic'):'Web evidence unavailable','defense',d.generated_at,risk),
- tile('Infrastructure readiness',healthLevel,healthy?fmt((h.findings||[]).length)+' current finding(s)':'Host evidence unavailable or stale','health',h.generated_at,healthLevel),
+ tile('Infrastructure readiness',healthLevel,healthy?fmt((h.findings||[]).length)+' current finding(s)':(h.state==='stale'?'Host telemetry stale':'Host exporter missing, inaccessible or not reporting'),'health',h.generated_at,healthLevel),
  tile('Service availability',serviceLevel,serviceFresh?up+' / '+ss.length+' responding':'No current reachability sample','services',d.generated_at,serviceLevel+':'+up+'/'+ss.length),
  tile('Patch posture',patchLevel,patchReady?fmt(p.security_updates)+' security updates · '+fmt(p.hosts_stale_or_overdue)+' stale/overdue':'No authenticated inventory','services',p.checked_at,patchLevel+':'+p.security_updates+':'+p.hosts_stale_or_overdue));root.append(ribbon);
  const activity=document.querySelector('.overview-activity');

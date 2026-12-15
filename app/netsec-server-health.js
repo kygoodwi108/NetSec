@@ -6,6 +6,10 @@ const targets={services:document.getElementById('hub-tab-services'),defense:docu
 if(!root)return;
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined&&text!==null)n.textContent=String(text);if(cls)n.className=cls;return n;};
 const fmt=v=>v===null||v===undefined?'—':String(v);
+const numeric=v=>typeof v==='number'&&Number.isFinite(v);
+const pct=v=>numeric(v)?v.toFixed(1)+'%':'—';
+const degrees=v=>numeric(v)?v.toFixed(1)+' °C':'—';
+const openDetails=new Map();
 const ts=v=>typeof v==='number'?new Date(v*1000).toISOString().replace('T',' ').slice(0,19)+'Z':'—';
 const gb=v=>v==null?'—':(v/1073741824).toFixed(1)+' GiB';
 const kib=v=>gb(v==null?null:v*1024);
@@ -22,12 +26,44 @@ function table(parent,headers,rows){
  const wrap=el('div',null,'table-scroll'),t=el('table',null,'health-table'),head=el('thead'),hr=el('tr');
  for(const h of headers){const cell=el('th',h);cell.scope='col';hr.append(cell);}head.append(hr);t.append(head);
  const b=el('tbody');
- for(const r of rows){const tr=el('tr');for(const v of r)tr.append(el('td',fmt(v)));b.append(tr);}
- if(!rows.length){const tr=el('tr'),c=el('td','No records in available sample.');c.colSpan=headers.length;tr.append(c);b.append(tr);}
+ for(const r of rows){const tr=el('tr');for(const [i,v] of r.entries()){const td=el('td');td.dataset.healthLabel=headers[i]||'';td.append(el('span',fmt(v)));tr.append(td);}b.append(tr);}
+ if(!rows.length){const tr=el('tr',null,'health-empty'),c=el('td','No records in available sample.');c.colSpan=headers.length;tr.append(c);b.append(tr);}
  t.append(b);wrap.append(t);parent.append(wrap);
 }
-function kv(p,rows){table(p,['Metric','Value'],rows);}
+function kv(p,rows){const list=el('dl',null,'health-kv');for(const [k,v] of rows){const item=el('div');item.append(el('dt',k),el('dd',fmt(v)));list.append(item);}p.append(list);}
+
+function disclosure(parent,key,title,initial=false){
+ const d=el('details',null,'health-details');d.dataset.healthKey=key;d.open=openDetails.has(key)?openDetails.get(key):initial;d.append(el('summary',title));
+ d.addEventListener('toggle',()=>{if(d.isConnected)openDetails.set(key,d.open);});parent.append(d);return d;
+}
+function tone(state){return ['ready','passed','running','online','ok','green'].includes(String(state).toLowerCase())?'green':['partial','stale','amber','locked'].includes(String(state).toLowerCase())?'amber':['failed','red','stopped','degraded','faulted'].includes(String(state).toLowerCase())?'red':'unknown';}
+function labelState(parent,state,display=null){const value=state||'unavailable';parent.append(el('span',display||String(value).replaceAll('_',' ').toUpperCase(),'health-chip '+tone(value)));}
+function meter(parent,label,value,max,description,kind='neutral'){
+ const box=el('div',null,'health-meter'),row=el('div',null,'health-meter-label');row.append(el('span',label),el('strong',description));box.append(row);
+ const track=el('div',null,'health-track');const fill=el('div',null,'health-fill '+kind);
+ if(numeric(value)&&numeric(max)&&max>0){const fraction=Math.max(0,Math.min(100,100*value/max));fill.style.width=fraction+'%';track.setAttribute('role','meter');track.setAttribute('aria-label',label);track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax','100');track.setAttribute('aria-valuenow',String(Math.round(fraction)));}else{track.classList.add('no-data');fill.style.width='0%';}
+ track.append(fill);box.append(track);parent.append(box);
+}
+function card(parent,title,subtitle,state){
+ const c=el('article',null,'health-resource'),head=el('div',null,'health-resource-head'),names=el('div');names.append(el('h4',title));if(subtitle)names.append(el('p',subtitle,'subtle tiny'));head.append(names);if(state)labelState(head,state);c.append(head);parent.append(c);return c;
+}
+function chart(parent,title,rows,accessor,unit,format){
+ const block=el('div',null,'health-history-chart');block.append(el('h4',title));
+ const valid=rows.map(x=>({time:x.time,value:accessor(x)})).filter(x=>numeric(x.time)&&numeric(x.value));
+ if(!valid.length){block.append(el('p','No recorded samples yet.','subtle tiny'));parent.append(block);return;}
+ const values=valid.map(x=>x.value),low=Math.min(...values),high=Math.max(...values),pad=Math.max(1,(high-low)*.15),min=Math.max(0,low-pad),max=Math.max(min+1,high+pad);
+ const end=rows.at(-1).time,start=rows[0].time,span=end-start;
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 360 112');svg.setAttribute('role','img');svg.setAttribute('aria-label',title+'; '+valid.length+' samples, latest '+format(valid.at(-1).value));
+ const shape=(tag,attrs)=>{const n=document.createElementNS(svg.namespaceURI,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));svg.append(n);return n;};
+ for(const v of [min,(min+max)/2,max]){const y=90-(v-min)*76/(max-min);shape('line',{x1:38,x2:350,y1:y,y2:y,stroke:'var(--edge)','stroke-width':.6});const text=shape('text',{x:2,y:y+3,fill:'var(--muted)','font-size':9});text.textContent=v.toFixed(unit==='°C'?0:1);}
+ let segment=[],last=null;
+ function flush(){if(segment.length>1)shape('polyline',{points:segment.map(p=>p.join(',')).join(' '),fill:'none',stroke:'var(--cyan)','stroke-width':1.7});for(const p of segment)shape('circle',{cx:p[0],cy:p[1],r:segment.length===1?3:1.7,fill:'var(--cyan)'});segment=[];}
+ for(const row of rows){const v=accessor(row);if(!numeric(v)){flush();last=null;continue;}if(last!==null&&row.time-last>1800)flush();segment.push([span?38+(row.time-start)*312/span:194,90-(v-min)*76/(max-min)]);last=row.time;}flush();
+ block.append(svg,el('p',valid.length+' sample'+(valid.length===1?' (collecting baseline)':'s')+' · Latest '+format(valid.at(-1).value)+' · Range '+format(low)+'–'+format(high),'subtle tiny'));parent.append(block);
+}
+
 function render(d){
+ for(const x of document.querySelectorAll('details.health-details[data-health-key]'))openDetails.set(x.dataset.healthKey,x.open);
  body.replaceChildren();for(const x of Object.values(detailBodies))x.replaceChildren();const f=d.fast||{},s=d.slow||{},h=s.hardware||{},m=f.memory||{},b=s.backup||{},fw=s.firewall||{},rt=d.netsec_runtime||{};
  const valid=d.state==='ready'||d.state==='partial';
  info.textContent=(d.state||'unavailable').toUpperCase()+' | HOST EXPORT '+ts(d.generated_at)+' | HARDWARE SAMPLE '+ts(s.time);
@@ -39,8 +75,9 @@ function render(d){
  for(const [label,value] of [['Guests online',Array.isArray(gs)?gs.filter(g=>g.status==='running').length+' / '+gs.length:'—'],['Available memory',kib(m.MemAvailable)],['Host uptime',sec(f.uptime_s)],['Kernel taint',fmt(f.taint)]]){
   const card=el('div',null,'health-metric');card.append(el('small',label),el('strong',value));cards.append(card);}
  status.append(cards);
- if(!valid)status.append(el('p','Current telemetry unavailable. Any retained values below are historical, not live.','health-alert'));
- if(d.findings?.length)table(status,['Priority','Finding'],d.findings.map(x=>[x.level.toUpperCase(),x.message]));
+ if(!valid)status.append(el('p','Host telemetry unavailable or stale. Check the Proxmox netsec-host-health.timer and collector service; any retained values below are historical.','health-alert'));
+ if(valid&&d.coverage?.cpu_pct!=='ready')status.append(el('p','CPU utilization is awaiting two consecutive samples on the same boot.','subtle tiny'));
+ if(d.findings?.length){for(const x of d.findings){const line=el('div',null,'health-finding');labelState(line,x.level);line.append(el('p',x.message));status.append(line);}}
  else status.append(el('p',valid?'No threshold findings in the available sample; review coverage.':'No current assessment.','subtle'));
  const a=d.analyst||{},ap=panel('Jimmy / Infrastructure assessment','Advisory analysis; deterministic readiness remains authoritative.','jimmy');
  if(a.summary){
@@ -49,20 +86,60 @@ function render(d){
   for(const [label,items] of [['Observations',a.observations],['Recommended actions',a.recommended_actions]]){
    if(!Array.isArray(items)||!items.length)continue;ap.append(el('h4',label));const list=el('ul');for(const x of items)list.append(el('li',x));ap.append(list);}
  }else ap.append(el('p','Awaiting scheduled model assessment or AI configuration.','subtle'));
- const cp=panel('Host / Compute','Hardware inventory and current samples.');
- kv(cp,[['Processor',h.cpu_model],['Kernel',h.kernel],['BIOS',h.bios],['Logical CPUs',f.logical_cpus],['CPU utilization %',f.cpu_pct],['Load averages',(f.load||[]).join(' / ')||'—'],['Memory total',kib(m.MemTotal)],['Swap used',m.SwapTotal==null||m.SwapFree==null?'—':kib(m.SwapTotal-m.SwapFree)],['Installed kernels',(h.installed_kernels||[]).join(', ')||'—']]);
- table(cp,['Slot','Capacity','Part','Rank','MT/s','Voltage'],(h.dimms||[]).map(x=>[x.bank+' / '+x.locator,x.gb+' GB',x.part,x.rank,x.mt_s,x.voltage]));
- table(cp,['Sensor','Reading °C'],(f.thermals||[]).map(x=>[x.sensor+' / '+x.label,x.c]));
- table(cp,['GPU','Temperature °C','Utilization %','VRAM MiB','Driver'],(f.gpu||[]).map(x=>[x.name,x.temp_c,x.util_pct,fmt(x.vram_mib)+' / '+fmt(x.total_mib),x.driver]));
+ const cp=panel('Host / Compute','Hardware inventory and sampled resource utilization.');
+ const compute=card(cp,h.cpu_model||'Host processor',fmt(f.logical_cpus)+' logical CPUs · '+fmt(h.kernel),null);
+ const cpuSensor=(f.thermals||[]).find(x=>String(x.sensor).startsWith('k10temp')&&x.label==='Tctl')||(f.thermals||[]).find(x=>x.label==='Package id 0');
+ kv(compute,[['CPU temperature',degrees(cpuSensor?.c)],['Load averages',(f.load||[]).join(' / ')||'—'],['RAM speed',[...new Set((h.dimms||[]).map(x=>x.mt_s).filter(numeric))].join(' / ')||'—']]);
+ meter(compute,'CPU utilization',f.cpu_pct,100,pct(f.cpu_pct));
+ const memUsed=numeric(m.MemTotal)&&numeric(m.MemAvailable)?m.MemTotal-m.MemAvailable:null;
+ meter(compute,'RAM used',memUsed,m.MemTotal,kib(memUsed)+' / '+kib(m.MemTotal));
+ const swapUsed=numeric(m.SwapTotal)&&numeric(m.SwapFree)?m.SwapTotal-m.SwapFree:null;
+ meter(compute,'Swap used',swapUsed,m.SwapTotal,kib(swapUsed)+' / '+kib(m.SwapTotal));
+ const hw=disclosure(cp,'hardware','Hardware and firmware details');
+ kv(hw,[['BIOS',h.bios],['Installed kernels',(h.installed_kernels||[]).join(', ')||'—'],['Memory total',kib(m.MemTotal)],['Available memory',kib(m.MemAvailable)]]);
+ table(hw,['Slot','Capacity','Part','Rank','MT/s','Voltage'],(h.dimms||[]).map(x=>[x.bank+' / '+x.locator,x.gb+' GB',x.part,x.rank,x.mt_s,x.voltage]));
+ const sensors=disclosure(cp,'sensors','All temperature sensors');
+ table(sensors,['Sensor','Reading °C'],(f.thermals||[]).map(x=>[x.sensor+' / '+x.label,x.c]));
+ const gpup=panel('Graphics / Accelerators','VRAM allocation is distinct from GPU utilization; high allocation may be normal for a resident model.');
+ const gpuGrid=el('div',null,'health-resource-grid');gpup.append(gpuGrid);
+ for(const [i,x] of (f.gpu||[]).entries()){
+  const c=card(gpuGrid,x.name||'GPU '+i,'Driver '+fmt(x.driver),null);
+  kv(c,[['Temperature',degrees(x.temp_c)],['Power',numeric(x.watts)?x.watts+' W':'—']]);
+  meter(c,'GPU utilization',x.util_pct,100,pct(x.util_pct));
+  meter(c,'VRAM allocation',x.vram_mib,x.total_mib,gb(numeric(x.vram_mib)?x.vram_mib*1048576:null)+' / '+gb(numeric(x.total_mib)?x.total_mib*1048576:null));
+ }
+ if(!f.gpu?.length)gpup.append(el('p','No GPU samples available.','subtle'));
  const gp=panel('Guest readiness','Stopped autostart guests and operation locks require review; a lock is not proof of failure.');
- table(gp,['ID','Type','Name','Status','Lock','CPU %','Memory','Uptime'],(gs||[]).map(x=>[x.id,x.type,x.name,x.status,x.lock,x.cpu_pct,gb(x.mem)+' / '+gb(x.maxmem),sec(x.uptime)]));
+ const guestGrid=el('div',null,'health-resource-grid');gp.append(guestGrid);
+ for(const x of gs||[]){
+  const c=card(guestGrid,fmt(x.id)+' — '+fmt(x.name),fmt(x.type)+' · Uptime '+sec(x.uptime),x.status);
+  if(x.lock)labelState(c,'locked','LOCK: '+String(x.lock).toUpperCase());
+  meter(c,'CPU utilization',x.cpu_pct,100,pct(x.cpu_pct));
+  meter(c,'Memory used',x.mem,x.maxmem,gb(x.mem)+' / '+gb(x.maxmem));
+  const detail=disclosure(c,'guest-'+x.id,'Guest details');kv(detail,[['Autostart',x.onboot?'Enabled':'Disabled'],['Operation lock',x.lock||'None reported']]);
+ }
+ if(!gs?.length)gp.append(el('p','No guest inventory available.','subtle'));
  const sv=panel('Application reachability','Existing configured service checks; not a full application audit.','services');
  table(sv,['Service','Status','Latency ms'],(d.service_checks||[]).map(x=>[x.name,x.status,x.latency_ms]));
  const sp=panel('Storage / Sustainment','SMART, capacity and archive inventory; backup integrity is not verified.');
- table(sp,['Drive','Model','Capacity','SMART','°C','Wear %','Media errors','Pending sectors'],(s.disks||[]).map(x=>[x.device,x.model,gb(x.bytes),x.smart_state,x.temp_c,x.percentage_used,x.media_errors,x.ata_197]));
- table(sp,['Volume','Size','Data %','Metadata %','Type'],(s.lvm||[]).map(x=>[x.vg+'/'+x.name,gb(x.bytes),x.data_pct,x.metadata_pct,x.attr]));
- table(sp,['ZFS pool','Health','Capacity %'],(s.zfs||[]).map(x=>[x.pool,x.health,x.capacity_pct]));
- table(sp,['Guest','Store','Latest archive mtime','Archive size'],(b.latest||[]).map(x=>[x.type+' '+x.id,x.store,ts(x.mtime),gb(x.bytes)]));
+ const diskGrid=el('div',null,'health-resource-grid');sp.append(diskGrid);
+ for(const x of s.disks||[]){
+  const state=d.coverage?.disks==='stale'?'stale':x.smart_state;
+  const warning=(x.media_errors||0)>0||(x.ata_197||0)>0||(x.ata_198||0)>0||(x.critical_warning||0)>0;
+  const c=card(diskGrid,fmt(x.device)+' · '+fmt(x.model),gb(x.bytes),state);
+  if(warning)labelState(c,x.critical_warning?'red':'amber','SMART ATTRIBUTE ALERT');
+  kv(c,[['Temperature',degrees(x.temp_c)],['Media errors',x.media_errors],['Pending sectors',x.ata_197]]);
+  meter(c,'Reported wear',x.percentage_used,100,pct(x.percentage_used));
+  const details=disclosure(c,'disk-'+x.device,'SMART details');
+  kv(details,[['SMART status',x.smart_state],['Reallocated sectors',x.ata_5],['Uncorrectable errors',x.ata_198],['SATA CRC errors',x.ata_199],['Command timeout raw',x.ata_188],['Unsafe shutdowns',x.unsafe_shutdowns],['ATA port',x.ata_port]]);
+ }
+ if(!s.disks?.length)sp.append(el('p','No drive inventory available.','subtle'));
+ const lv=disclosure(sp,'lvm','Logical volumes and thin pools');
+ table(lv,['Volume','Size','Data %','Metadata %','Type'],(s.lvm||[]).map(x=>[x.vg+'/'+x.name,gb(x.bytes),x.data_pct,x.metadata_pct,x.attr]));
+ const zp=disclosure(sp,'zfs','ZFS pools');
+ table(zp,['ZFS pool','Health','Capacity %'],(s.zfs||[]).map(x=>[x.pool,x.health,x.capacity_pct]));
+ const bp=disclosure(sp,'archives','Local backup archives');
+ table(bp,['Guest','Store','Latest archive mtime','Archive size'],(b.latest||[]).map(x=>[x.type+' '+x.id,x.store,ts(x.mtime),gb(x.bytes)]));
  sp.append(el('p','Archive coverage: '+fmt(b.scope)+' | restore verification: '+fmt(b.integrity),'subtle tiny'));
  const op=panel('Operations log','Recent Proxmox tasks and fixed host services.','investigate');
  table(op,['Task','Guest ID','Started','Ended','Status'],(s.tasks||[]).map(x=>[x.type,x.id,ts(x.start),ts(x.end),x.status]));
@@ -77,17 +154,20 @@ function render(d){
  const cache=rt.parsed_cache||{};
  kv(pp,[['Dashboard sample age (s)',rt.snapshot_age_seconds],['Parsed cache hits',cache.hits],['Parsed cache misses',cache.misses],['Cached rows',cache.cached_rows],['Cached files',cache.cached_files],['Status API samples',rt.status_api_samples],['Status API p95 (ms)',rt.status_api_p95_ms],['CrowdSec enforcement feed',rt.crowdsec?.enforcement_state],['CrowdSec decision sample',rt.crowdsec?.decision_sample_count],['CrowdSec alert sample',rt.crowdsec?.alert_sample_count]]);
  const ep=panel('Incident and configuration history','Bounded event records retained across reboot; grouped faults can represent one incident.','investigate');
- table(ep,['UTC time','Event'],(d.events||[]).slice(-60).reverse().map(x=>[ts(x.time),x.kind.replaceAll('_',' ')]));
+ table(ep,['UTC time','Event'],(d.events||[]).slice(-60).reverse().map(x=>[ts(x.time),x.kind.replaceAll('_',' ')+(x.device?' · '+x.device:'')]));
  table(ep,['UTC time','Configuration','Before','After'],(d.changes||[]).slice(-30).reverse().map(x=>[ts(x.time),x.field==='boot'?'Reboot / boot ID':x.field,Array.isArray(x.before)?x.before.join(', '):x.field==='boot'?'Previous boot':x.before,Array.isArray(x.after)?x.after.join(', '):x.field==='boot'?'New boot':x.after]));
- const history=(d.history||[]).slice(-96);
- if(history.length){const hp=panel('Last 24h / Available memory','15-minute samples, GiB. Gaps are not interpolated.');
-  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 600 125');svg.setAttribute('role','img');svg.setAttribute('aria-label','Available host memory history');
-  const peak=Math.max(1,...history.map(x=>Number(x.mem_available_kib)||0));let segment=[];
-  function flush(){if(segment.length){const line=document.createElementNS(svg.namespaceURI,'polyline');line.setAttribute('points',segment.join(' '));line.setAttribute('fill','none');line.setAttribute('stroke','var(--cyan)');line.setAttribute('stroke-width','2');svg.append(line);segment=[];}}
-  for(const [i,x] of history.entries()){if(x.mem_available_kib==null||(i&&x.time-history[i-1].time>1800))flush();if(x.mem_available_kib!=null)segment.push((8+i*584/Math.max(1,history.length-1))+','+(115-100*x.mem_available_kib/peak));}flush();
-  hp.append(svg,el('p',ts(history[0].time)+' — '+ts(history.at(-1).time)+' | Peak '+kib(peak),'subtle tiny'));}
+ const history=(d.history||[]).filter(x=>numeric(x.time)&&x.time>=Date.now()/1000-86400).sort((a,b)=>a.time-b.time).slice(-96);
+ const hp=panel('Last 24h / Resource history','15-minute stored samples; gaps are not interpolated. Earlier temperatures cannot be reconstructed.');
+ chart(hp,'Available RAM',history,x=>numeric(x.mem_available_kib)?x.mem_available_kib/1048576:null,'GiB',v=>v.toFixed(1)+' GiB');
+ chart(hp,'CPU utilization',history,x=>x.cpu_pct,'%',v=>v.toFixed(1)+'%');
+ const tp=disclosure(hp,'temperature-history','Temperature history',true);
+ const names=new Set();for(const x of history)for(const t of x.temperatures||[])if(t&&typeof t.name==='string')names.add(t.name);
+ for(const name of [...names].slice(0,12))chart(tp,name,history,x=>(x.temperatures||[]).find(t=>t.name===name)?.c,'°C',degrees);
+ if(!names.size)tp.append(el('p','Temperature history requires the updated host exporter; samples accumulate automatically.','subtle tiny'));
  const cv=panel('Telemetry coverage / Limitations');
- table(cv,['Source','State'],Object.entries(d.coverage||{}));
+ const coverage=el('div',null,'health-coverage');cv.append(coverage);
+ for(const [key,state] of Object.entries(d.coverage||{})){const row=el('div',null,'health-coverage-row');row.append(el('span',key.replaceAll('_',' ')));labelState(row,state);coverage.append(row);}
+ if(!Object.keys(d.coverage||{}).length)coverage.append(el('p','No telemetry sources reporting.','health-alert'));
  for(const note of d.limitations||[])cv.append(el('p',note,'subtle tiny'));
 }
 let busy=false,last=0,saved=null,rendered=false;
