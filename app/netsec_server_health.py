@@ -98,7 +98,7 @@ def for_model(d):
     runtime=runtime_sample()
     return {'state':d.get('state'),'severity':d.get('severity'),'generated_at':d.get('generated_at'),'netsec_runtime':runtime,
             'coverage':d.get('coverage',{}),'findings':d.get('findings',[])[:12],
-            'memory':f.get('memory'),'taint':f.get('taint'),'load':f.get('load'),'cpu':hw.get('cpu_model'),
+            'memory':f.get('memory'),'taint':f.get('taint'),'load':f.get('load'),'cpu_pct':f.get('cpu_pct'),'cpu':hw.get('cpu_model'),
             'kernel':hw.get('kernel'),'dimms':[{k:x.get(k) for k in ('gb','rank','mt_s','voltage','part')} for x in (hw.get('dimms') or [])[:16]],
             'gpu':(f.get('gpu') or [])[:8],'thermals':(f.get('thermals') or [])[:12],
             'guests':[{k:x.get(k) for k in ('id','type','status','lock','onboot','cpu_pct','mem','maxmem')} for x in (f.get('guests') or [])[:30]],

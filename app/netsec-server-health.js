@@ -50,7 +50,7 @@ function render(d){
    if(!Array.isArray(items)||!items.length)continue;ap.append(el('h4',label));const list=el('ul');for(const x of items)list.append(el('li',x));ap.append(list);}
  }else ap.append(el('p','Awaiting scheduled model assessment or AI configuration.','subtle'));
  const cp=panel('Host / Compute','Hardware inventory and current samples.');
- kv(cp,[['Processor',h.cpu_model],['Kernel',h.kernel],['BIOS',h.bios],['Logical CPUs',f.logical_cpus],['Load averages',(f.load||[]).join(' / ')||'—'],['Memory total',kib(m.MemTotal)],['Swap used',m.SwapTotal==null||m.SwapFree==null?'—':kib(m.SwapTotal-m.SwapFree)],['Installed kernels',(h.installed_kernels||[]).join(', ')||'—']]);
+ kv(cp,[['Processor',h.cpu_model],['Kernel',h.kernel],['BIOS',h.bios],['Logical CPUs',f.logical_cpus],['CPU utilization %',f.cpu_pct],['Load averages',(f.load||[]).join(' / ')||'—'],['Memory total',kib(m.MemTotal)],['Swap used',m.SwapTotal==null||m.SwapFree==null?'—':kib(m.SwapTotal-m.SwapFree)],['Installed kernels',(h.installed_kernels||[]).join(', ')||'—']]);
  table(cp,['Slot','Capacity','Part','Rank','MT/s','Voltage'],(h.dimms||[]).map(x=>[x.bank+' / '+x.locator,x.gb+' GB',x.part,x.rank,x.mt_s,x.voltage]));
  table(cp,['Sensor','Reading °C'],(f.thermals||[]).map(x=>[x.sensor+' / '+x.label,x.c]));
  table(cp,['GPU','Temperature °C','Utilization %','VRAM MiB','Driver'],(f.gpu||[]).map(x=>[x.name,x.temp_c,x.util_pct,fmt(x.vram_mib)+' / '+fmt(x.total_mib),x.driver]));

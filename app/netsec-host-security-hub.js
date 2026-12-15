@@ -58,6 +58,6 @@ async function load(force=false){
 }
 refresh.addEventListener('click',()=>load(true));
 ask.addEventListener('click',()=>{document.querySelector('.nav [data-hub-tab="jimmy"]')?.click();const q=document.getElementById('jimmyQuestion');if(q){q.value='Review host security: Proxmox authentication, native firewall, tasks, privilege and audit, kernel/storage, security services and NetSec LXC. Distinguish actual observations from missing coverage and authorized activity; prioritize recent actionable findings.';q.focus();}});
-document.querySelector('.nav [data-hub-tab="investigate"]')?.addEventListener('click',()=>load());
+window.addEventListener('netsec:tab',e=>{if(e.detail==='investigate')load();});
 if(!document.getElementById('hub-tab-investigate')?.hidden)load(true);setInterval(()=>{if(!document.getElementById('hub-tab-investigate')?.hidden)load();},60000);
 })();

@@ -54,6 +54,21 @@ def mem():
     m={k:int(v) for k,v in re.findall(r'^(\w+):\s+(\d+)\s+kB',raw,re.M)}
     return {k:m.get(k) for k in ('MemTotal','MemAvailable','SwapTotal','SwapFree')}
 
+def cpu_ticks():
+    raw=read('/proc/stat')
+    if not raw:return None
+    try:
+        fields=[int(x) for x in raw.splitlines()[0].split()[1:9]]
+        if len(fields)!=8:return None
+        # guest/guest_nice are already included in user/nice.
+        return {'total':sum(fields),'idle':fields[3]+fields[4]}
+    except (ValueError,IndexError):return None
+
+def cpu_usage(before,after):
+    if not before or not after:return None
+    total=after['total']-before['total'];idle=after['idle']-before['idle']
+    return round(100*(total-idle)/total,1) if total>0 and 0<=idle<=total else None
+
 def hardware():
     raw=run('dmidecode','-t','17')
     dimms=None
@@ -208,8 +223,16 @@ def vpn():
             'leak_test':'not_performed','scope':'host only'}
 
 def kernel_events():
-    s=run('journalctl','-k','--since','7 days ago','-o','json','--no-pager','--quiet','-n','513','--output-fields=MESSAGE,__REALTIME_TIMESTAMP,_BOOT_ID','--grep=(?i)'+FAULT.pattern,accepted=(0,1),timeout=15)
-    if s is None:return None
+    # journalctl -k implies the current boot; match the transport explicitly
+    # to retain earlier boot records when the journal has persistent history.
+    cmd=['journalctl','--since','7 days ago','-o','json','--no-pager','--quiet','-n','513',
+         '--output-fields=MESSAGE,__REALTIME_TIMESTAMP,_BOOT_ID','--grep=(?i)'+FAULT.pattern,'_TRANSPORT=kernel']
+    try:
+        p=subprocess.run(cmd,capture_output=True,timeout=15,check=False)
+        if p.returncode!=0 and not (p.returncode==1 and not p.stdout.strip() and not p.stderr.strip()):return None
+        if len(p.stdout)>4*CAP:return None
+        s=p.stdout.decode('utf-8','replace')
+    except (OSError,subprocess.SubprocessError):return None
     rows=s.splitlines(); out=[]
     for line in rows[-512:]:
         try:
@@ -264,6 +287,8 @@ def collect(previous,now,node):
           'uptime_s':num((read('/proc/uptime') or ' ').split(' ')[0]),'logical_cpus':os.cpu_count(),
           'taint':int(taint) if taint is not None else None,'boot':clean(boot),
           'gpu':gpu(),'guests':guests(node),'kernel_events':kernel_events(),'thermals':thermals()}
+    ticks=cpu_ticks()
+    fast['cpu_pct']=cpu_usage(previous.get('cpu_ticks'),ticks) if previous.get('fast',{}).get('boot')==boot else None
     slow=previous.get('slow',{})
     if not slow or now-slow.get('time',0)>=900 or previous.get('fast',{}).get('boot')!=boot:
         slow={'time':now,'hardware':hardware(),'disks':disks(),'lvm':volumes(),'zfs':zfs(),
@@ -277,7 +302,7 @@ def collect(previous,now,node):
     dimms=hw.get('dimms')
     speed=sorted({d['mt_s'] for d in dimms if d.get('mt_s') is not None}) if dimms is not None else None
     sample={'time':now,'boot':fast['boot'],'ram_mt_s':speed,'taint':fast['taint'],
-            'mem_available_kib':(fast['memory'] or {}).get('MemAvailable'),
+            'mem_available_kib':(fast['memory'] or {}).get('MemAvailable'),'cpu_pct':fast.get('cpu_pct'),
             'guests_running':sum(g['status']=='running' for g in fast['guests']) if fast['guests'] is not None else None}
     changes=previous.get('changes',[])
     baseline=previous.get('baseline') or {}
@@ -288,7 +313,7 @@ def collect(previous,now,node):
         baseline[key]=val
     if not history or now-history[-1]['time']>=900:history.append(sample)
     return {'schema':1,'generated_at':now,'fast':fast,'slow':slow,
-            'history':history[-288:], 'events':events,'changes':changes[-60:],'baseline':baseline}
+            'history':history[-288:], 'events':events,'changes':changes[-60:],'baseline':baseline,'cpu_ticks':ticks}
 
 def main():
     if os.geteuid()!=0 or len(sys.argv)!=2 or not re.fullmatch(r'[1-9]\d{2,8}',sys.argv[1]):raise SystemExit('Usage: root collector CTID')

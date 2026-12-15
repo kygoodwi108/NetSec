@@ -41,7 +41,7 @@ function renderGeo(){if(!geo||!status)return;geo.replaceChildren(node('h2','Geog
 function render(){
  if(document.getElementById('hub-tab-command')?.hidden)return;
  const d=status||{},t=d.traffic||{},h=health||{},f=h.fast||{},s=h.slow||{},cov=h.coverage||{},p=patch||{},ai=d.ai||{};
- const live=!!status&&t.log_files_readable>0;
+ const live=!!status&&t.log_files_readable>0&&Date.now()-new Date(d.generated_at).getTime()<180000;
  const healthy=['ready','partial'].includes(h.state),ss=d.services||[],up=ss.filter(x=>x.status==='up').length,down=ss.filter(x=>x.status==='down').length;
  const serviceState=d.service_source==='homepage'?d.homepage?.state:d.service_monitor?.state;
  const serviceFresh=!!status&&ss.length>0&&!['stale','unavailable','not_configured'].includes(serviceState);
@@ -60,6 +60,8 @@ function render(){
  const readiness=panel('Platform readiness','health'),m=f.memory||{},guests=Array.isArray(f.guests)?f.guests:null,disks=Array.isArray(s.disks)?s.disks:null,archives=s.backup?.latest;
  const memoryOk=healthy&&cov.memory==='ready'&&n(m.MemTotal)!==null&&n(m.MemAvailable)!==null&&m.MemTotal>0;
  bar(readiness,'Host RAM used',memoryOk?m.MemTotal-m.MemAvailable:null,memoryOk?m.MemTotal:null,memoryOk?((m.MemTotal-m.MemAvailable)/1048576).toFixed(1)+' / '+(m.MemTotal/1048576).toFixed(1)+' GiB':'Unknown');
+ const cpuOk=healthy&&cov.cpu_pct==='ready'&&n(f.cpu_pct)!==null;
+ bar(readiness,'Host CPU utilization',cpuOk?f.cpu_pct:null,100,cpuOk?f.cpu_pct+'%':'Unknown');
  const guestOk=healthy&&cov.guests==='ready'&&guests!==null,running=guestOk?guests.filter(x=>x.status==='running').length:null;
  bar(readiness,'Guests running',running,guestOk?guests.length:null,guestOk?running+' / '+guests.length:'Unknown');
  const diskOk=healthy&&cov.disks==='ready'&&disks!==null,passed=diskOk?disks.filter(x=>x.smart_state==='passed').length:null;
