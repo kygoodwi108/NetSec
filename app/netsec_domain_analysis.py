@@ -4,6 +4,7 @@ import time
 import uuid
 from pathlib import Path
 from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.error import HTTPError
 import netsec_ai_provider as AP
 
 DOMAINS=('defense','infrastructure','services','intelligence','investigations')
@@ -77,6 +78,11 @@ def ask(domain,evidence,base,key,model,call=request):
     if domain=='command':out['containment_requested']=obj.get('containment_requested') is True
     return out
 
+def failure_label(exc):
+    # Status only: never expose provider responses, headers or credentials.
+    if isinstance(exc,HTTPError):return 'HTTP '+str(exc.code)
+    return type(exc).__name__
+
 def cycle(t,e,base,key,model,write,call=request,clock=time.time):
     cycle_id=uuid.uuid4().hex
     result={'schema':1,'cycle_id':cycle_id,'started_at':int(clock()),'state':'running','domains':{}}
@@ -85,8 +91,8 @@ def cycle(t,e,base,key,model,write,call=request,clock=time.time):
     groups=partition(t,e)
     for name,group in groups.items():
         if name=='intelligence':
-            for key in list(group):
-                if key.endswith('_24h'): group[key[:-4]+'_selected_period']=group.pop(key)
+            for metric_key in list(group):
+                if metric_key.endswith('_24h'): group[metric_key[:-4]+'_selected_period']=group.pop(metric_key)
         groups[name]={'analysis_period':window,'period_start':t.get('window_start'),
             'coverage_note':'Historical access and retained host events follow the selected period where available. Current health, active bans and fixed 15-minute or one-hour safety checks remain live; longer host periods may be incomplete.',**group}
     # Retire any unconsumed request before a new cycle. A failed cycle cannot create one.
@@ -94,7 +100,7 @@ def cycle(t,e,base,key,model,write,call=request,clock=time.time):
     for name in DOMAINS:
         at=int(clock())
         try:report=ask(name,groups[name],base,key,model,call)
-        except Exception as exc:report={'state':'unavailable','severity':'unknown','summary':'Domain analysis unavailable: '+type(exc).__name__,'confidence':'low','observations':[],'recommended_actions':[]}
+        except Exception as exc:report={'state':'unavailable','severity':'unknown','summary':'Domain analysis unavailable: '+failure_label(exc),'confidence':'low','observations':[],'recommended_actions':[]}
         if name=='infrastructure' and (t.get('server_health') or {}).get('state') not in ('ready','partial'):
             report.update(severity='unknown',confidence='low',summary='Current host telemetry unavailable; '+report['summary'][:280])
         if name=='defense' and not t.get('log_files_readable') and (t.get('firewall_intelligence') or {}).get('state') not in ('ready','partial'):
@@ -107,7 +113,7 @@ def cycle(t,e,base,key,model,write,call=request,clock=time.time):
     # No raw telemetry, no previous conversations, no cross-domain context growth.
     summary={name:{k:r.get(k) for k in ('state','severity','summary','observations','recommended_actions','confidence','time')} for name,r in result['domains'].items()}
     try:command=ask('command',{'analysis_period':window,'period_start':t.get('window_start'),'domain_outcomes':summary},base,key,model,call)
-    except Exception as exc:command={'state':'unavailable','severity':'unknown','summary':'Command synthesis unavailable: '+type(exc).__name__,'observations':[],'recommended_actions':[],'confidence':'low','containment_requested':False}
+    except Exception as exc:command={'state':'unavailable','severity':'unknown','summary':'Command synthesis unavailable: '+failure_label(exc),'observations':[],'recommended_actions':[],'confidence':'low','containment_requested':False}
     if any(r['state']!='ready' or r['severity']=='unknown' for r in result['domains'].values()) and command['severity']=='green':
         command.update(severity='unknown',confidence='low')
     command.update(time=int(clock()),cycle_id=cycle_id,window=window)
