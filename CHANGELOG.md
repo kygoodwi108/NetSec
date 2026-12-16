@@ -1,3 +1,9 @@
+# v1.7.4 — Broken Arrow operational status
+
+- Distinguish simulation, armed standby, activation, enforcement failure and stale/unavailable host telemetry on Command and Defense.
+- Separate readiness, activation and verification; do not equate loaded rules with verified isolation or a simulation request with an armed controller.
+- Preserve last-known active latch on polling failures; add status classification regressions. No containment or recovery changes.
+
 # v1.7.3 — Jimmy authentication and command-centre palette
 
 - Preserve the configured assistant API key throughout all five independent domain calls and command synthesis; show safe HTTP status codes on failures.

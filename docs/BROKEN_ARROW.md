@@ -42,3 +42,5 @@ This removes only the dedicated containment tables, records restoration and retu
 
 ## UI
 The overview and Defense pages display timestamped host controller status; Jimmy shows individual domain outputs and final synthesis. Unknown and stale do not mean unlocked. The guest has no code reset or restore endpoint.
+
+The status panel distinguishes SIMULATION — NOT ARMED, ARMED — STANDBY, BROKEN ARROW — ACTIVATING / ACTIVE, CONTAINMENT FAILURE and OFFLINE / UNKNOWN. It separately reports readiness, activation and verification, the last controller decision and timestamp. `simulation_unverified` describes an evidence-gate decision, not a live containment test. Armed mode records an operator topology attestation; loaded rules do not independently establish isolation. A stale or unavailable report never implies recovery; the most recent known latch is retained in the current browser session on a failed poll.
