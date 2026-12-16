@@ -1,3 +1,9 @@
+# v1.7.3 — Jimmy authentication and command-centre palette
+
+- Preserve the configured assistant API key throughout all five independent domain calls and command synthesis; show safe HTTP status codes on failures.
+- Reconcile remaining legacy navy-blue CSS and mobile table, navigation and offline surfaces with the olive/charcoal theme; retain semantic warning and error colours.
+- Regression coverage for six-call credential propagation and HTTP error privacy.
+
 # v1.7.1 — Infrastructure mobile and telemetry refinement
 
 ## 1.7.2

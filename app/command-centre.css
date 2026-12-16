@@ -1,6 +1,6 @@
 /* Command-centre visual system — restrained, functional, high contrast.
    Existing semantic state classes and responsive navigation remain intact. */
-:root{--bg:#171c1a;--sidebar:#202622;--panel:#242b26;--panel2:#2b332d;--edge:#465047;--muted:#aab5aa;--text:#edf0e9;--cyan:#c5cba3;--blue:#a9b9c3;--green:#9ac291;--amber:#e3bd75;--red:#e99891}
+:root{--bg:#171c1a;--sidebar:#202622;--panel:#242b26;--panel2:#2b332d;--edge:#465047;--muted:#aab5aa;--text:#edf0e9;--cyan:#c5cba3;--blue:#aab5aa;--green:#9ac291;--amber:#e3bd75;--red:#e99891}
 body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 .app{max-width:none;grid-template-columns:218px minmax(0,1fr)}
 .side{background:var(--sidebar);border-color:var(--edge)}
