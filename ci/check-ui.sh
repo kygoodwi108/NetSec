@@ -24,3 +24,5 @@ PY
 for js in "$tmp"/*.js; do node --check "$js"; done
 
 node --check app/netsec-broken-arrow.js
+
+node tests/fixtures/broken-arrow-status.js

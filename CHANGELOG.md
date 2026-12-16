@@ -1,3 +1,9 @@
+# v1.7.4 — Broken Arrow operational status
+
+- Global live containment indicator with explicit simulation, armed, denied, simulated activation, restoration, latch, enforcement and unknown states.
+- Defense detail includes mode, latch, rules, host report and request/activation/restoration timestamps; retain last-known containment warnings on feed failure.
+- No change to arming, evidence gate, firewall or operator-only recovery. UI status is not proof of isolation or detector readiness.
+
 # v1.7.3 — Jimmy authentication and command-centre palette
 
 - Preserve the configured assistant API key throughout all five independent domain calls and command synthesis; show safe HTTP status codes on failures.
