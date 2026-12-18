@@ -12,6 +12,7 @@ import collections
 import html
 import datetime as dt
 import glob
+import heapq
 import gzip
 import hashlib
 import ipaddress
@@ -256,6 +257,8 @@ def _load_ai_assessment():
 
 PERIOD_HOURS = {'1h': 1, '24h': 24, '7d': 168, '14d': 336}
 PERIOD_CACHE = {}
+PERIOD_REFRESHING = set()
+PERIOD_LOCKS = {w: threading.Lock() for w in PERIOD_HOURS}
 
 
 def _make_snapshot(scope='all', window='24h'):
@@ -286,6 +289,7 @@ def _make_snapshot(scope='all', window='24h'):
     last_hour = collections.Counter()
     recent = []
     recent_probes = []
+    sequence=0
     timeline_total = 0
     for path in files:
         try:
@@ -328,13 +332,17 @@ def _make_snapshot(scope='all', window='24h'):
                 # Limit array size even on high volume; newest across all files later.
                 row_out = {'time': _iso(row['when']), 'ip': row['ip'], 'method': row['method'],
                            'path': row['path'], 'status': row['status'], 'probe_like': row['probe_like']}
-                recent.append(row_out)
+                sequence+=1
+                item=(row_out['time'],sequence,row_out)
+                if len(recent)<120:heapq.heappush(recent,item)
+                elif item[:2]>recent[0][:2]:heapq.heapreplace(recent,item)
                 if row['probe_like']:
-                    recent_probes.append(row_out)
+                    if len(recent_probes)<80:heapq.heappush(recent_probes,item)
+                    elif item[:2]>recent_probes[0][:2]:heapq.heapreplace(recent_probes,item)
         except (OSError, EOFError) as e:
             errors.append(f'{os.path.basename(path)}: {type(e).__name__}')
-    recent.sort(key=lambda r: r['time'], reverse=True)
-    recent_probes.sort(key=lambda r: r['time'], reverse=True)
+    recent=[item[2] for item in sorted(recent,reverse=True)]
+    recent_probes=[item[2] for item in sorted(recent_probes,reverse=True)]
     last_hour['probe_source_count'] = len(hourly_probes)
     hs = []
     for h in reversed(range(2 if window == '1h' else 24)):
@@ -427,23 +435,40 @@ def refresh_snapshot():
                 CACHE.update(value={'all':all_data,'unknown':unknown_data},at=time.monotonic())
 
 
+def refresh_period(window):
+    """Compute a selected-period snapshot once, without blocking readers of another period."""
+    with PERIOD_LOCKS[window]:
+        with DATA_LOCK:
+            generation=CACHE['generation']
+            hit=PERIOD_CACHE.get(window)
+            if hit and hit[0]==generation and time.monotonic()-hit[1]<CACHE_SECONDS:return
+        both={scope:_make_snapshot(scope,window) for scope in ('all','unknown')}
+        with DATA_LOCK:
+            if CACHE['generation']==generation:
+                PERIOD_CACHE[window]=(generation,time.monotonic(),both)
+
+def _background_period(window):
+    try:refresh_period(window)
+    except Exception as exc:print('NetSec period refresh:',type(exc).__name__,flush=True)
+    finally:
+        with DATA_LOCK:PERIOD_REFRESHING.discard(window)
+
 def snapshot(scope='unknown',allow_stale=False,window='24h'):
-    if window not in PERIOD_HOURS:
-        raise ValueError('Invalid analysis period')
-    if scope not in ('unknown','all'):
-        scope='unknown'
+    if window not in PERIOD_HOURS:raise ValueError('Invalid analysis period')
+    if scope not in ('unknown','all'):scope='unknown'
     if window != '24h':
-        # Cache independently by period and label generation.
-        with REFRESH_LOCK:
+        while True:
             with DATA_LOCK:
                 generation=CACHE['generation']
                 hit=PERIOD_CACHE.get(window)
-            if not hit or hit[0]!=generation or time.monotonic()-hit[1]>=CACHE_SECONDS:
-                both={s:_make_snapshot(s,window) for s in ('all','unknown')}
-                hit=(generation,time.monotonic(),both)
-                with DATA_LOCK:
-                    if CACHE['generation']==generation: PERIOD_CACHE[window]=hit
-            both=hit[2]; age=time.monotonic()-hit[1]
+                age=time.monotonic()-hit[1] if hit and hit[0]==generation else float('inf')
+                usable=age<CACHE_SECONDS or (allow_stale and age<MAX_STALE_SECONDS)
+                if usable and age>=CACHE_SECONDS and window not in PERIOD_REFRESHING:
+                    PERIOD_REFRESHING.add(window)
+                    threading.Thread(target=_background_period,args=(window,),daemon=True).start()
+                if usable:
+                    both=hit[2];break
+            refresh_period(window)
     else:
         while True:
             with DATA_LOCK:
@@ -501,6 +526,8 @@ def warm_snapshots():
     while True:
         try:
             refresh_snapshot()
+            selected=NMR.selected_window()
+            if selected!='24h':refresh_period(selected)
             NC.cached_stats(_files,_parsed_lines,_parsed_identity)
             if time.monotonic()-health_at>=60:
                 health_at=time.monotonic()
@@ -545,7 +572,7 @@ class Handler(BaseHTTPRequestHandler):
             return JAPI.send(self,200,HS.snapshot(window=requested_window))
         if path == '/api/integrations/firewall':
             if not NPA.require(self,write=False):return
-            return JAPI.send(self,200,FW.correlate(FW.snapshot(window=requested_window),snapshot('all',window=requested_window)))
+            return JAPI.send(self,200,FW.correlate(FW.snapshot(window=requested_window),snapshot('all',allow_stale=True,window=requested_window)))
         if path == '/api/integrations/patchmon':
             if not NPA.require(self,write=False):return
             return JAPI.send(self,200,PMI.snapshot(CFG.get('patchmon_url')))

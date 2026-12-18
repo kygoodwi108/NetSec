@@ -1,11 +1,11 @@
 /* NetSec 1.1.1: native-feeling phone dashboard. Desktop stays unchanged. */
 .mobile-dock,.mobile-more,.mobile-glance{display:none}
 @media (max-width:900px){
-  :root{--mobile-edge:#465047}
+  :root{--mobile-edge:#343434}
   html{scroll-padding-top:72px;-webkit-text-size-adjust:100%}
   body{min-width:0;overflow-x:hidden}
   .app{display:block;min-height:100svh}
-  .side{position:sticky;top:0;z-index:40;width:100%;height:auto;display:flex;align-items:center;padding:calc(8px + env(safe-area-inset-top, 0px)) 14px 9px;background:#202622ee;border-right:0;border-bottom:1px solid var(--edge);backdrop-filter:blur(16px)}
+  .side{position:sticky;top:0;z-index:40;width:100%;height:auto;display:flex;align-items:center;padding:calc(8px + env(safe-area-inset-top, 0px)) 14px 9px;background:#141414ee;border-right:0;border-bottom:1px solid var(--edge);backdrop-filter:blur(16px)}
   .side .brand{padding:0;border:0;gap:9px}
   .side .brandmark{width:31px;height:31px;border-radius:9px;font-size:18px}
   .side .brandname{font-size:17px;line-height:1.1}
@@ -24,18 +24,18 @@
   .hub-sectionhead h2,.hub-titleline h2{font-size:19px}
   .hub-sectionhead .btn{min-height:43px}
   .hub-ribbon{display:none}
-  .mobile-glance{display:grid;gap:11px;padding:14px;border:1px solid #465047;border-radius:17px;background:linear-gradient(160deg,#343d32,#202622);margin:0 0 14px;box-shadow:0 10px 28px #0002}
+  .mobile-glance{display:grid;gap:11px;padding:14px;border:1px solid #343434;border-radius:17px;background:linear-gradient(160deg,#292929,#141414);margin:0 0 14px;box-shadow:0 10px 28px #0002}
   .mobile-glance-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
   .mobile-glance-head strong{font-size:15px;letter-spacing:-.01em}
   .mobile-glance-head span{font-size:10px;color:var(--muted)}
   .mobile-glance-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-  .mobile-glance-card{min-width:0;padding:12px;background:#202622;border:1px solid #465047;border-radius:11px;display:grid;gap:7px}
+  .mobile-glance-card{min-width:0;padding:12px;background:#141414;border:1px solid #343434;border-radius:11px;display:grid;gap:7px}
   .mobile-glance-card small{font-size:10px;line-height:1.3;color:var(--muted)}
   .mobile-glance-card strong{font-size:19px;line-height:1.18;letter-spacing:-.035em;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
   .mobile-glance-card #mobileTrafficSignal[data-level="red"]{color:var(--red)}
   .mobile-glance-card #mobileTrafficSignal[data-level="amber"]{color:var(--amber)}
   .mobile-glance-card #mobileTrafficSignal[data-level="green"]{color:var(--green)}
-  .mobile-jimmy-link{width:100%;min-height:45px;border-radius:10px;border:1px solid #818b6d;background:#343d32;color:#dcfaff;font:700 13px system-ui,sans-serif;text-align:center;cursor:pointer}
+  .mobile-jimmy-link{width:100%;min-height:45px;border-radius:10px;border:1px solid #666666;background:#292929;color:#f2f2f2;font:700 13px system-ui,sans-serif;text-align:center;cursor:pointer}
   .mobile-jimmy-link:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
   .grid.hero,.grid.charts,.grid.maprow,.tablegrid,.hub-conn-grid,.hub-time-grid,.v36-signals,.v36-blocklist,.jimmy-evidence-grid{grid-template-columns:minmax(0,1fr)}
   .panel{padding:14px;border-radius:12px;max-width:100%}
@@ -85,24 +85,24 @@
   .mobile-card-table{display:block;width:100%;min-width:0!important}
   .mobile-card-table thead{display:none}
   .mobile-card-table tbody{display:grid;gap:10px}
-  .mobile-card-table tbody tr{display:grid;border-radius:11px;border:1px solid #465047;background:#2b332d;padding:7px 10px;min-width:0}
-  .mobile-card-table tbody tr:hover{background:#343d32}
-  .mobile-card-table tbody td{display:grid;grid-template-columns:minmax(78px,32%) minmax(0,1fr);align-items:start;gap:9px;border:0;border-bottom:1px solid #465047;padding:9px 0;font-size:12px;text-align:left!important;min-width:0;overflow-wrap:anywhere}
+  .mobile-card-table tbody tr{display:grid;border-radius:11px;border:1px solid #343434;background:#202020;padding:7px 10px;min-width:0}
+  .mobile-card-table tbody tr:hover{background:#292929}
+  .mobile-card-table tbody td{display:grid;grid-template-columns:minmax(78px,32%) minmax(0,1fr);align-items:start;gap:9px;border:0;border-bottom:1px solid #343434;padding:9px 0;font-size:12px;text-align:left!important;min-width:0;overflow-wrap:anywhere}
   .mobile-card-table tbody td:last-child{border-bottom:0}
-  .mobile-card-table tbody td::before{content:attr(data-mobile-label);color:#aab5aa;font-size:10px;font-weight:750;letter-spacing:.02em;align-self:center}
+  .mobile-card-table tbody td::before{content:attr(data-mobile-label);color:#a3a3a3;font-size:10px;font-weight:750;letter-spacing:.02em;align-self:center}
   .mobile-card-table tbody .mobile-empty-row td{display:block;text-align:center!important;padding:13px}
   .mobile-card-table tbody .mobile-empty-row td::before{content:none}
   .mobile-card-table .btn{min-height:42px;max-width:100%;white-space:normal}
   .mobile-card-table .ip{white-space:normal;overflow-wrap:anywhere}
   .table-scroll:has(> .mobile-card-table){max-height:64svh!important;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;border-radius:10px}
-  .mobile-dock{position:fixed;z-index:100;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:6px 7px calc(6px + env(safe-area-inset-bottom, 0px));border-top:1px solid #465047;background:#202622f5;box-shadow:0 -12px 32px #0009;backdrop-filter:blur(16px)}
-  .mobile-dock-button{display:grid;justify-items:center;align-content:center;gap:1px;min-width:0;min-height:55px;border:1px solid transparent;border-radius:10px;background:transparent;color:#aab5aa;font:600 10px/1.2 system-ui,sans-serif;cursor:pointer}
-  .mobile-dock-button.active,.mobile-dock-button.menu-open{border-color:#818b6d;background:#343d32;color:#e5fbff}
+  .mobile-dock{position:fixed;z-index:100;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:6px 7px calc(6px + env(safe-area-inset-bottom, 0px));border-top:1px solid #343434;background:#141414f5;box-shadow:0 -12px 32px #0009;backdrop-filter:blur(16px)}
+  .mobile-dock-button{display:grid;justify-items:center;align-content:center;gap:1px;min-width:0;min-height:55px;border:1px solid transparent;border-radius:10px;background:transparent;color:#a3a3a3;font:600 10px/1.2 system-ui,sans-serif;cursor:pointer}
+  .mobile-dock-button.active,.mobile-dock-button.menu-open{border-color:#666666;background:#292929;color:#f2f2f2}
   .mobile-dock-icon{font-size:22px;line-height:1.1}
   .mobile-dock-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-  .mobile-more{position:fixed;z-index:101;bottom:calc(77px + env(safe-area-inset-bottom, 0px));left:12px;right:12px;max-width:500px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:11px;border:1px solid #596653;border-radius:15px;background:#2b332df7;box-shadow:0 12px 36px #000a;backdrop-filter:blur(14px)}
+  .mobile-more{position:fixed;z-index:101;bottom:calc(77px + env(safe-area-inset-bottom, 0px));left:12px;right:12px;max-width:500px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:11px;border:1px solid #525252;border-radius:15px;background:#202020f7;box-shadow:0 12px 36px #000a;backdrop-filter:blur(14px)}
   .mobile-more[hidden]{display:none!important}
-  .mobile-more-item{min-height:52px;padding:10px;border-radius:9px;border:1px solid #465047;color:#edf0e9;background:#2b332d;font:650 12px system-ui,sans-serif}
+  .mobile-more-item{min-height:52px;padding:10px;border-radius:9px;border:1px solid #343434;color:#f2f2f2;background:#202020;font:650 12px system-ui,sans-serif}
   .mobile-more-item[aria-current="page"]{border-color:var(--cyan);color:var(--cyan)}
   .mobile-more-item:focus-visible,.mobile-dock-button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
   .footerline{padding-bottom:8px}

@@ -5,9 +5,9 @@ const el=id=>document.getElementById(id);
 const field=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=String(text);return n;};
 const status=el('jimmyWorkspaceStatus');
 if(!status)return;
-let currentId='',selectedId='',currentReport=null,sending=false,transient=null;
+let currentId='',selectedId='',currentReport=null,sending=false,transient=null,conversationId='',chatSerial=0,loadSerial=0,chatAbort=null;
 function message(s){status.textContent=s;}
-function post(path,body){return fetch(path,{method:'POST',credentials:'same-origin',cache:'no-store',
+function post(path,body,signal){return fetch(path,{method:'POST',signal,credentials:'same-origin',cache:'no-store',
   headers:{'Content-Type':'application/json','X-NetSec-Action':'dashboard'},body:JSON.stringify(body)}).then(async r=>{
     const j=await r.json();if(!r.ok||!j.ok)throw new Error(j.error||'HTTP '+r.status);return j;
   });}
@@ -97,22 +97,23 @@ function draw(report,items,feedback,incidents){
 }
 
 async function load(requested=''){
+  const request=++loadSerial;
   message('Loading assessment workspace…');
   try{
     const q='?window='+encodeURIComponent(window.netsecPeriod?.()||'24h')+(requested?'&report_id='+encodeURIComponent(requested):'');
     const r=await fetch('/api/jimmy/workspace'+q,{cache:'no-store',credentials:'same-origin'});
     const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||'HTTP '+r.status);
-    currentId=d.current_report_id||'';selectedId=d.report_id||'';
+    if(request!==loadSerial)return;conversationId=d.conversation_id||'';currentId=d.current_report_id||'';selectedId=d.report_id||'';
     draw(d.report,d.messages,d.feedback,d.incidents);
     window.netsecJimmyActionPlan?.(d.report);
-    message(selectedId?'Assessment loaded · conversation continues across reports.':'No successful assessment found.');
+    message(selectedId?'Assessment loaded':'No successful assessment found.');
   }catch(e){message('Workspace unavailable: '+e.message);}
 }
 el('jimmyChatForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const input=el('jimmyQuestion'),msg=input.value.trim();
   if(!msg||!selectedId||sending)return;
-  sending=true;transient={message:msg,failed:false};input.value='';
+  const serial=++chatSerial;chatAbort=new AbortController();sending=true;transient={message:msg,failed:false};input.value='';
   const log=el('jimmyChatLog');
   log.append(bubble('user',msg,'Sent · waiting for Jimmy',true));
   const typing=field('div','jimmy-msg from-jimmy jimmy-typing','●  ●  ●');
@@ -121,10 +122,12 @@ el('jimmyChatForm').addEventListener('submit',async e=>{
   send.disabled=true;send.textContent='Jimmy is responding…';toBottom();
   message('Message sent · Jimmy is investigating…');
   try{
-    await post('/api/jimmy/chat?window='+encodeURIComponent(currentReport?.window||window.netsecPeriod?.()||'24h'),{report_id:selectedId,message:msg});
+    await post('/api/jimmy/chat?window='+encodeURIComponent(currentReport?.window||window.netsecPeriod?.()||'24h'),{report_id:selectedId,message:msg,conversation_id:conversationId},chatAbort.signal);
+    if(serial!==chatSerial)return;
     transient=null;sending=false;await load(selectedId);
     message('Jimmy answered · conversation saved.');
   }catch(ex){
+    if(serial!==chatSerial)return;
     sending=false;transient={message:msg,failed:true};
     typing.remove();message('Jimmy chat error: '+ex.message);
     // Restore a failed message as editable text and keep it visible as unsent.
@@ -132,9 +135,14 @@ el('jimmyChatForm').addEventListener('submit',async e=>{
     log.append(field('div','jimmy-send-error','Not delivered. You can retry without losing the text.'));
     send.disabled=false;send.textContent='Send';
   }finally{
-    if(!sending){send.disabled=!currentReport;send.textContent='Send';}
+    if(serial===chatSerial&&!sending){send.disabled=!currentReport;send.textContent='Send';}
   }
 });
+el('jimmyNewChat').onclick=async()=>{
+  const button=el('jimmyNewChat');button.disabled=true;
+  try{const result=await post('/api/jimmy/reset',{});chatSerial++;loadSerial++;chatAbort?.abort();sending=false;transient=null;conversationId=result.conversation_id;el('jimmyQuestion').value='';el('jimmyChatLog').replaceChildren();await load();el('jimmyQuestion').focus();message('New conversation started. Previous messages are archived locally.');}
+  catch(e){message('Could not start new conversation: '+e.message);}finally{button.disabled=false;}
+};
 el('jimmyReload').onclick=()=>load();
 el('jimmyLatest').onclick=()=>{history.replaceState(null,'','#jimmy');load();};
 el('jimmyQuiet').onclick=async()=>{try{const hours=Number(el('jimmyQuietHours').value);await post('/api/jimmy/quiet',{hours});message(hours?'Notifications quiet for '+hours+' hours.':'Quiet period removed.');}

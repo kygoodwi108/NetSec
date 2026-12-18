@@ -1,3 +1,11 @@
+# v1.7.4 — Investigation workspace and neutral dark theme
+
+- Consistent near-black and neutral charcoal desktop/mobile surfaces; semantic severity accents, compact live summaries, expandable reports and historical findings.
+- Start a new Jimmy conversation without deleting retained audit history; discard in-flight replies from previous conversations.
+- Separate recent log activity from historical samples and unverified coverage; report evidence age and avoid inferring a service from its port.
+- Reduce repeated log scans and slow navigation using independent window caches, background refresh, bounded recent rows and cancellation of superseded status requests.
+- Optional root-managed host/LXC investigation inventory for local models, including configuration topology, package revisions, service status and bounded path discovery. No arbitrary shell, secret access, host mounts or emergency-recovery access. See docs/INVESTIGATION.md.
+
 # v1.7.3 — Jimmy authentication and command-centre palette
 
 - Preserve the configured assistant API key throughout all five independent domain calls and command synthesis; show safe HTTP status codes on failures.

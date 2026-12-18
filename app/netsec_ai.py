@@ -34,6 +34,7 @@ import netsec_jimmy_v37 as J37  # Evidence-first reconciliation
 import netsec_json_v371 as JFMT  # Validated schema and safe diagnostics
 import netsec_risk_v384 as R384  # Bounded JSON and calibrated evidence
 import netsec_security_intel as SEC
+import netsec_investigation as INV
 import netsec_ai_resilience as AR  # NetSec AI reliability v3.2
 from email.message import EmailMessage
 from urllib.error import HTTPError, URLError
@@ -223,6 +224,7 @@ def main():
         # A missing Nginx feed must not prevent other domains from reporting.
         telemetry=metrics_for_model(status)
         telemetry['window']=window
+        telemetry['investigation_inventory']=INV.for_model(os.getenv('NETSEC_AI_URL',os.getenv('OWUI_URL','')))
         telemetry['window_start']=(status.get('traffic') or {}).get('window_start')
         telemetry['firewall_intelligence']=FW.for_model(FW.correlate(FW.snapshot(window=window),status))
         telemetry['host_security']=HS.for_model(HS.snapshot(window=window))

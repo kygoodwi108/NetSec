@@ -8,6 +8,7 @@ vulnerability scanner. Package backports cannot be determined from nginx -v.
 import datetime as dt
 import json
 import os
+import netsec_investigation as INV
 from pathlib import Path
 
 UTC=dt.timezone.utc
@@ -47,7 +48,11 @@ def inventory():
                          'vendor_patch_status':status,'features':features,
                          'source':'operator inventory; not independently verified'})
         return {'state':'operator_supplied','components':safe,'warning':'Package and patch claims require vendor/distro verification'}
-    except FileNotFoundError:return {'state':'not_configured','components':[]}
+    except FileNotFoundError:
+        inv=INV.snapshot()
+        pkg=next((p for p in inv.get('host_packages',[]) if p.get('name')=='nginx'),None) if inv.get('state')=='ready' else None
+        if pkg:return {'state':'collector_observed','components':[{'name':'nginx','package_revision':pkg['version'],'features':{},'vendor_patch_status':'unknown','source':'host dpkg inventory','collected_at':inv.get('generated_at')}],'warning':'Feature and vendor backport applicability remain unverified.'}
+        return {'state':'not_configured','components':[]}
     except (OSError,ValueError,TypeError):return {'state':'invalid','components':[]}
 
 def advisory_watch(inv):
