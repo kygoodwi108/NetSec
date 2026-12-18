@@ -107,7 +107,7 @@ def _errors(tz='America/Moncton', max_lines=60000):
                     event['last_seen']=max(event['last_seen'],at.isoformat())
     return {'source':'Nginx error.log and error.log.1, bounded tails','readable_files':readable,
             'lines_examined':examined,'time_window':'last_24h','class_counts':dict(counts),
-            'recent_15m_class_counts':dict(active_counts),
+            'recent_15m_class_counts':dict(active_counts) if readable else None,
             'first_seen_by_class':{k:v.isoformat() for k,v in first_by_class.items()},
             'last_seen_by_class':{k:v.isoformat() for k,v in last_by_class.items()},
             'first_seen_by_upstream':{k:v.isoformat() for k,v in first_by_upstream.items()},
@@ -261,7 +261,7 @@ def collect(status=None,config=None):
                  if active else 'Fresh bouncer API-pull evidence unavailable'),
        'limits':'No synthetic hostile-source 403 test is performed automatically; source IP cannot be spoofed by a simple request'},
       {'id':'nginx_upstreams','state':'verified' if errors.get('readable_files',0)>0 else 'unavailable',
-       'result':'Last 24h bounded Nginx error-log classes: '+str(errors.get('class_counts',{}))+'. Top failing upstreams: '+str(errors.get('upstreams',[])[:4]),
+       'result':'Last 15m error classes: '+str(errors.get('recent_15m_class_counts'))+'; historical 24h classes: '+str(errors.get('class_counts',{}))+'. Last observed upstream times: '+str(list((errors.get('last_seen_by_upstream') or {}).items())[:4]),
        'limits':'Counts are from bounded log tails, not all historical files'},
     ]
     try:sensitive=sensitive_http_checks(d)

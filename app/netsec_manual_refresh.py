@@ -26,7 +26,7 @@ BUSY_MAX_SEC = 900
 _LOCK = threading.Lock()
 
 
-def _read_json(path, max_bytes=60000):
+def _read_json(path, max_bytes=256000):
     try:
         if path.stat().st_size > max_bytes:
             return None
@@ -129,7 +129,7 @@ def ai_report(window=None):
     data['evidence_review'] = d.get('evidence_review') or {}
     data['suppressed_duplicate_actions'] = int(d.get('suppressed_duplicate_actions') or 0)
     data['risk_assessment'] = d.get('risk_assessment') or {}
-    data['findings'] = (d.get('findings') or [])[:8]
+    data['findings'] = [{**f,'lifecycle':'historical' if state=='stale' or (f.get('id') in ('nginx-upstream','crowdsec-connectivity') and age>900) else f.get('lifecycle','unverified')} for f in (d.get('findings') or [])[:12] if isinstance(f,dict)]
     data['model_response'] = d.get('model_response') or {}
     data['command_assessment'] = d.get('command_assessment') or {}
     data['domain_reports'] = d.get('domain_reports') or {}

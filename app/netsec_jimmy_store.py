@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import uuid
 
 DB = Path(os.environ.get('NETSEC_JIMMY_DB','/var/lib/server-status/jimmy-workspace.sqlite3'))
 UTC=dt.timezone.utc
@@ -84,13 +85,33 @@ def messages(rid):
     return [dict(zip(('role','content','at'),x)) for x in reversed(rows)]
 
 
-def recent_messages(limit=60):
-    """Global cross-assessment context, strictly ordered and bounded."""
+def _chat_state(c):
+    row=c.execute("SELECT value FROM kv WHERE key='chat_session'").fetchone()
+    return json.loads(row[0]) if row else {'id':'initial','cutoff':0}
+
+def chat_state():
+    with db() as c:return _chat_state(c)
+
+def new_chat():
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        cutoff=c.execute('SELECT COALESCE(MAX(id),0) FROM messages').fetchone()[0]
+        state={'id':uuid.uuid4().hex,'cutoff':cutoff,'created_at':stamp()}
+        c.execute("INSERT OR REPLACE INTO kv VALUES ('chat_session',?)",(json.dumps(state),))
+        return state
+
+def chat_view(limit=60,session=None):
+    """Only the active conversation; prior exchanges remain locally retained."""
     limit=max(1,min(int(limit),80))
     with db() as c:
-        rows=c.execute('SELECT role,content,created_at FROM messages ORDER BY id DESC LIMIT ?', (limit,)).fetchall()
-    return [dict(zip(('role','content','at'),x)) for x in reversed(rows)]
+        c.execute('BEGIN')
+        state=_chat_state(c)
+        if session is not None and session!=state['id']:raise ValueError('Conversation was reset. Reload Jimmy.')
+        rows=c.execute('SELECT role,content,created_at FROM messages WHERE id>? ORDER BY id DESC LIMIT ?', (state['cutoff'],limit)).fetchall()
+    return {'conversation_id':state['id'],'messages':[dict(zip(('role','content','at'),x)) for x in reversed(rows)]}
 
+def recent_messages(limit=60,session=None):
+    return chat_view(limit,session)['messages']
 
 def recent_reports(limit=5):
     """Recent saved assessments; newest first, for cautious historical comparison."""
@@ -100,10 +121,12 @@ def recent_reports(limit=5):
     return [json.loads(row[0]) for row in rows]
 
 
-def add_exchange(rid,question,answer):
+def add_exchange(rid,question,answer,session=None):
     if not isinstance(question,str) or not 1<=len(question.strip())<=MAX_MESSAGE:raise ValueError('Question length invalid')
     if not isinstance(answer,str) or not answer.strip():raise ValueError('Empty answer')
     with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        if session is not None and _chat_state(c)['id']!=session:raise ValueError('Conversation was reset. Previous answer discarded.')
         for role,content in [('user',question.strip()),('assistant',answer[:10000])]:
             c.execute('INSERT INTO messages(report_id,role,content,created_at) VALUES (?,?,?,?)',
                       (rid,role,content,stamp()))

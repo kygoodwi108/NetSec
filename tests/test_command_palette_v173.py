@@ -16,5 +16,5 @@ class CommandPalette(unittest.TestCase):
 
     def test_semantic_status_colors_preserved(self):
         css=(APP/'command-centre.css').read_text()
-        for token in ('--green:#9ac291','--amber:#e3bd75','--red:#e99891'):
+        for token in ('--green:#63d89a','--amber:#f0b956','--red:#f08080'):
             self.assertIn(token,css)
