@@ -15,6 +15,7 @@ import subprocess
 from urllib.parse import urlsplit
 
 import netsec_jimmy_store as STORE
+import netsec_enforcement_health as EH
 
 CONFIG=Path('/etc/netsec-push.json')
 REPORT=Path('/var/lib/server-status/ai/latest.json')
@@ -151,8 +152,33 @@ def escalate_if_due(fp):
     return 'escalated:'+str(sent)+'/failed:'+str(failed)
 
 
+def poll_enforcement():
+    """Independent red/recovery push; no dependency on a model report."""
+    data=EH.public()
+    current=data.get('current') or {}
+    event=next((x for x in reversed(data.get('history',[])) if x.get('at')==current.get('since')),None)
+    if not event or current.get('level') not in ('red','green'):return
+    if current['level']=='green' and event.get('kind')!='recovered':return
+    ident=str(event.get('at',''))+':'+current['level']
+    if not ident or STORE.get_kv('enforcement_notification_event','')==ident:return
+    cfg=config()
+    if not cfg:return
+    try:
+        quiet=STORE.get_kv('quiet_until','')
+        if quiet and dt.datetime.fromisoformat(quiet)>STORE.now():return
+    except ValueError:pass
+    # Recovery notice only after a red/amber transition; no sensitive logs or addresses.
+    red=current['level']=='red'
+    key=hashlib.sha256(ident.encode()).hexdigest()[:24]
+    sent,failed=deliver({'title':'NetSec: defense synchronization failed' if red else 'NetSec: defense synchronization recovered',
+        'body':'Verified synchronization health changed. Sign in to see details.',
+        'url':cfg['origin'].rstrip('/')+'/#defense','tag':'netsec-defense-'+key})
+    if sent or not failed:STORE.put_kv('enforcement_notification_event',ident)
+
 def poll():
     if not config():return 'disabled'
+    try:poll_enforcement()
+    except Exception as exc:print('Enforcement notification:',type(exc).__name__,file=sys.stderr)
     try:
         if REPORT.stat().st_size>300000:return 'oversized_report'
         report=json.loads(REPORT.read_text())

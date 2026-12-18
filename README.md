@@ -31,7 +31,7 @@ Command Hub and Jimmy share authenticated, read-only PatchMon host inventory. Th
 ## v1.4.1 Jimmy security intelligence
 
 - Separates historical Nginx upstream/CrowdSec failures from recent incidents.
-- Adds an opt-in, read-only NGINX CVE advisory watchlist (dated November 2026).
+- Supports an opt-in, current operator-maintained advisory watchlist; no built-in static CVE claims.
   Package revision and vendor backports **must** be verified before declaring
   a vulnerability. See `docs/SECURITY_INTELLIGENCE.md`.
 - Reports LAPI bouncer pull freshness without claiming a controlled block.

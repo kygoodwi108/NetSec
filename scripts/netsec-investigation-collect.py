@@ -15,7 +15,7 @@ import tempfile
 CAP=250_000
 DENY=re.compile(r'(?:^|[/._-])(?:private|htpasswd|env|secrets?|credentials?|passwords?|tokens?|shadow|auth|keys?|recovery|broken-arrow|ssh|ssl|pki|\.env)(?:$|[/._-])|\.(?:key|pem|p12|pfx|db|sqlite3?|crt)$',re.I)
 SAFE_PATH=re.compile(r'^/(?:etc|opt|var/log)/[A-Za-z0-9_./@+ -]{1,180}$')
-PACKAGE=('nginx*','crowdsec*','pve-manager','proxmox-ve','mergerfs','ollama','open-webui')
+PACKAGE=('nginx*','libnginx-mod*','crowdsec*','pve-manager','proxmox-ve','mergerfs','ollama','open-webui')
 APPROVED=Path('/etc/netsec-investigation-approved')
 
 def command(*args, timeout=8):
@@ -44,7 +44,21 @@ def units(prefix=()):
         f=line.split()
         if len(f)>=4 and re.fullmatch(r'[a-zA-Z0-9_.@:-]+\.service',f[0]):
             out.append(dict(unit=f[0],load=f[1],active=f[2],sub=f[3]))
-    return out[:100]
+    out.sort(key=lambda x:(not any(k in x['unit'] for k in ('crowdsec','nginx','netsec','ollama','open-webui')),x['active']!='failed',x['unit']))
+    out=out[:70 if not prefix else 24]
+    if not out:return out
+    props='Id,Type,Result,ExecMainStatus,RemainAfterExit,After,Requires,PartOf'
+    details=command(*prefix,'systemctl','show','--no-pager','--property='+props,*[x['unit'] for x in out])
+    by_name={x['unit']:x for x in out}
+    for block in details.split('\n\n'):
+        fields=dict(line.split('=',1) for line in block.splitlines() if '=' in line)
+        unit=by_name.get(fields.get('Id'))
+        if unit is None:continue
+        for k in ('Type','Result','ExecMainStatus','RemainAfterExit'):
+            if re.fullmatch(r'[A-Za-z0-9_-]{1,40}',fields.get(k,'')):unit[k]=fields[k]
+        for k in ('After','Requires','PartOf'):
+            unit[k]=[v for v in fields.get(k,'').split() if re.fullmatch(r'[A-Za-z0-9_.@:-]{1,100}',v)][:10]
+    return out
 
 def config_for(ctid):
     raw=command('/usr/sbin/pct','config',str(ctid))
@@ -113,6 +127,16 @@ def approved():
     except OSError:pass
     return out
 
+def nginx_modules():
+    # Filenames and build module flags only; never nginx -T or arbitrary config content.
+    enabled=[p.name for p in sorted(Path('/etc/nginx/modules-enabled').glob('*.conf'))[:60]
+             if re.fullmatch(r'[A-Za-z0-9_.-]{1,100}',p.name)]
+    try:
+        r=subprocess.run(['nginx','-V'],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=5,check=False)
+        flags=sorted(set(re.findall(r'--with-[a-z0-9_]+module(?:=dynamic)?',r.stdout[:24000].decode('utf8','replace'))))[:70]
+    except (OSError,subprocess.SubprocessError):return {'state':'unavailable','enabled_files':enabled}
+    return {'state':'build_observed','build_module_flags':flags,'enabled_files':enabled,'limitation':'Build/module inventory does not establish feature use or vendor patch applicability.'}
+
 def collect():
     guests=[]
     for line in command('/usr/sbin/pct','list').splitlines():
@@ -124,11 +148,12 @@ def collect():
             prefix=('/usr/sbin/pct','exec',ctid,'--')
             item['files']=catalog(prefix)
             item['packages']=packages(prefix)
+            item['units']=units(prefix)
             # No guest shell, no arbitrary content selected by model.
         guests.append(item)
         if len(guests)>=24:break
     return {'schema':1,'generated_at':dt.datetime.now(dt.timezone.utc).isoformat(),
-            'host':socket.gethostname()[:80],'host_packages':packages(),'host_units':units(),
+            'host':socket.gethostname()[:80],'host_packages':packages(),'host_units':units(),'nginx_modules':nginx_modules(),
             'storage_mounts':fstab(),'nginx_routes':nginx_routes(),'host_files':catalog(),
             'guests':guests,'approved_excerpts':approved(),
             'limits':'Fixed host and running-LXC inventory; file names only except structured allowlisted configuration and manually sanitized excerpts. No arbitrary file access, VM guest filesystem, secret or recovery data.'}
@@ -137,7 +162,14 @@ def main():
     if os.geteuid()!=0 or len(sys.argv)!=2 or not re.fullmatch(r'[1-9]\d{2,8}',sys.argv[1]):raise SystemExit('Usage: root collector CTID')
     ctid=sys.argv[1];data=collect()
     raw=json.dumps(data,ensure_ascii=False,separators=(',',':')).encode()
-    if len(raw)>CAP:raise SystemExit('Inventory exceeds bounded export')
+    # Prefer service and topology evidence over path breadth; report any coverage reduction.
+    while len(raw)>CAP:
+        lists=[data['host_files']]+[g.get('files',[]) for g in data['guests']]
+        largest=max(lists,key=len)
+        if not largest:raise SystemExit('Inventory exceeds bounded export')
+        del largest[-min(20,len(largest)):]
+        data['coverage_note']='Path catalogue reduced to fit export budget.'
+        raw=json.dumps(data,ensure_ascii=False,separators=(',',':')).encode()
     def pct(*args):subprocess.run(['/usr/sbin/pct',*args],check=True,timeout=45)
     dest='/etc/netsec-investigation'
     with tempfile.TemporaryDirectory(prefix='netsec-inventory-',dir='/run') as temp:

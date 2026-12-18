@@ -76,10 +76,10 @@ def build(evidence,history,telemetry=None):
                  if isinstance(x,dict) and x.get('state')=='needs_vendor_verification']
     if advisory.get('state')=='inventory_needed':
         add('cve-inventory-needed','Security advisory applicability not verified','medium',
-            'NGINX package revision and enabled features have not been inventoried; the dated advisory watchlist cannot be evaluated until current package and feature inventory is available.',
+            'Configured advisory catalogue requires current package and feature evidence.',
             'high','visibility','unverified')
     if review_cves:
-        add('cve-package-review','Verify NGINX security advisory applicability','medium',
+        add('cve-package-review','Verify configured security advisory applicability','medium',
             ', '.join(review_cves[:5])+': review vendor package revision and enabled modules; this is NOT a confirmed vulnerability.',
             'high','vulnerability','unverified')
     geo=intelligence.get('geography') or {}

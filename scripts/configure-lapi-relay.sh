@@ -16,13 +16,15 @@ cat > /etc/systemd/system/netsec-lapi-relay.service <<EOF
 Description=CrowdSec LAPI relay restricted to Proxmox reverse proxy host
 After=network-online.target crowdsec.service
 Requires=crowdsec.service
+PartOf=crowdsec.service
 
 [Service]
 Type=simple
 User=nobody
 ExecStart=/usr/bin/socat TCP4-LISTEN:8081,bind=$1,reuseaddr,fork,range=$2/32 TCP4:127.0.0.1:8080
 Restart=always
-RestartSec=3
+RestartSec=5
+SuccessExitStatus=143
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectHome=true
@@ -30,6 +32,11 @@ ProtectHome=true
 [Install]
 WantedBy=multi-user.target
 EOF
+install -d /etc/systemd/system/crowdsec.service.d
+cat > /etc/systemd/system/crowdsec.service.d/90-relay.conf <<'CONF'
+[Unit]
+Wants=netsec-lapi-relay.service
+CONF
 systemctl daemon-reload
 systemctl enable --now netsec-lapi-relay.service
 systemctl --no-pager status netsec-lapi-relay.service | head -15

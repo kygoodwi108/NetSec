@@ -13,18 +13,28 @@ from pathlib import Path
 
 UTC=dt.timezone.utc
 INVENTORY=Path(os.environ.get('NETSEC_SOFTWARE_INVENTORY','/etc/netsec-software-inventory.json'))
-ADVISORIES=(
- {'id':'CVE-2026-123007','component':'nginx','feature':'http2','published':'2026-11-18',
-  'source':'https://nginx.org/en/security_advisories.html','impact':'HTTP/2 memory corruption'},
- {'id':'CVE-2026-123633','component':'nginx','feature':'http2','published':'2026-11-18',
-  'source':'https://nginx.org/en/security_advisories.html','impact':'HTTP/2 use-after-free'},
- {'id':'CVE-2026-123634','component':'nginx','feature':'resolver','published':'2026-11-18',
-  'source':'https://nginx.org/en/security_advisories.html','impact':'Resolver use-after-free'},
- {'id':'CVE-2026-121810','component':'nginx','feature':'http3','published':'2026-11-18',
-  'source':'https://nginx.org/en/security_advisories.html','impact':'HTTP/3 use-after-free'},
- {'id':'CVE-2026-113425','component':'nginx','feature':'mail','published':'2026-11-18',
-  'source':'https://nginx.org/en/security_advisories.html','impact':'Mail proxy security issue'},
-)
+CATALOGUE=Path(os.environ.get('NETSEC_ADVISORY_WATCHLIST','/etc/netsec-advisory-watchlist.json'))
+
+def catalogue(path=None,now=None):
+    """Explicit, current operator-maintained watchlist; no invented default CVEs."""
+    import re
+    try:
+        p=Path(path or CATALOGUE)
+        if p.is_symlink() or p.stat().st_size>24000:return {'state':'invalid','items':[]}
+        d=json.loads(p.read_text())
+        updated=dt.date.fromisoformat(d['updated'])
+        age=((now or dt.datetime.now(UTC)).date()-updated).days
+        if not 0<=age<=30:return {'state':'stale','updated':str(updated),'items':[]}
+        rows=[]
+        for x in d['items'][:24]:
+            if not isinstance(x,dict) or not re.fullmatch(r'CVE-\d{4}-\d{4,}',str(x.get('id',''))):continue
+            if not re.fullmatch(r'[a-z0-9.+-]{1,60}',str(x.get('component',''))):continue
+            if not re.fullmatch(r'https://[^\s\"<>]{1,300}',str(x.get('source',''))):continue
+            feature=x.get('feature')
+            rows.append(dict(id=x['id'],component=x['component'],source=x['source'],feature=feature if isinstance(feature,str) and re.fullmatch(r'[a-z0-9_-]{1,40}',feature) else None,impact=str(x.get('impact',''))[:160]))
+        return {'state':'ready','updated':str(updated),'items':rows}
+    except FileNotFoundError:return {'state':'not_configured','items':[]}
+    except (OSError,ValueError,TypeError,KeyError,AttributeError):return {'state':'invalid','items':[]}
 
 def inventory():
     try:
@@ -55,24 +65,25 @@ def inventory():
         return {'state':'not_configured','components':[]}
     except (OSError,ValueError,TypeError):return {'state':'invalid','components':[]}
 
-def advisory_watch(inv):
-    components=[x for x in inv.get('components',[]) if x.get('name')=='nginx']
+def advisory_watch(inv,watch=None):
+    watch=catalogue() if watch is None else watch
+    limitation='Operator-maintained watchlist only; verify vendor/distro patch status and feature applicability. Not a live CVE scanner.'
+    if watch.get('state')!='ready':
+        return {'state':watch.get('state','not_configured'),'items':[],'catalogue_updated':watch.get('updated'),'limitation':limitation}
+    components={x.get('name'):x for x in inv.get('components',[]) if isinstance(x,dict)}
     if not components:
-        return {'state':'inventory_needed','items':[],'catalogue_updated':'2026-11-21',
-                'limitation':'Nginx advisories exist, but the installed package revision and feature configuration have not been established'}
-    comp=components[0];out=[]
-    for cve in ADVISORIES:
-        enabled=comp.get('features',{}).get(cve['feature'])
-        # No upstream version-only vulnerability claims. Backported fixes are common.
+        return {'state':'inventory_needed','items':[],'catalogue_updated':watch.get('updated'),'limitation':limitation}
+    out=[]
+    for cve in watch.get('items',[]):
+        comp=components.get(cve['component'])
+        if not comp:continue
+        enabled=comp.get('features',{}).get(cve.get('feature'))
         if enabled is False:state='feature_disabled'
-        elif comp.get('vendor_patch_status')=='confirmed_patched':state='operator_reported_patched'
+        # A generic operator patch status is not an advisory-specific vendor determination.
         else:state='needs_vendor_verification'
-        out.append({'id':cve['id'],'state':state,'feature':cve['feature'],
-                    'feature_enabled':enabled,'source':cve['source'],
-                    'impact':cve['impact']})
-    return {'state':'review' if any(x['state']=='needs_vendor_verification' for x in out) else 'operator_assessed',
-            'catalogue_updated':'2026-11-21','items':out,
-            'limitation':'Dated watchlist only; verify Debian/NGINX patch status and feature applicability with vendor advisories'}
+        out.append({**cve,'state':state,'feature_enabled':enabled})
+    return {'state':'review' if any(x['state']=='needs_vendor_verification' for x in out) else 'no_matching_review',
+            'catalogue_updated':watch.get('updated'),'items':out,'limitation':limitation}
 
 def geography(countries):
     # This is Nginx ingress geography, not proof of authenticated access.

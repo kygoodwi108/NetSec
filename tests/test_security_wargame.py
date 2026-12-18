@@ -40,7 +40,7 @@ class ThreatWargames(unittest.TestCase):
     def test_cve_watchlist_never_infers_exploitability_from_version(self):
         inv={'components':[{'name':'nginx','version':'1.26.3',
                             'vendor_patch_status':'unknown','features':{'http2':True,'http3':False}}]}
-        watch=SEC.advisory_watch(inv)
+        watch=SEC.advisory_watch(inv,{'state':'ready','updated':'2026-12-18','items':[{'id':'CVE-2026-123007','component':'nginx','feature':'http2'},{'id':'CVE-2026-121810','component':'nginx','feature':'http3'}]})
         self.assertEqual(watch['state'],'review')
         match={x['id']:x for x in watch['items']}
         self.assertEqual(match['CVE-2026-123007']['state'],'needs_vendor_verification')
@@ -48,7 +48,7 @@ class ThreatWargames(unittest.TestCase):
         self.assertNotIn('vulnerable',str(watch))
 
     def test_missing_inventory_is_unverified_not_safe(self):
-        watch=SEC.advisory_watch({'state':'not_configured','components':[]})
+        watch=SEC.advisory_watch({'state':'not_configured','components':[]},{'state':'ready','items':[]})
         self.assertEqual(watch['state'],'inventory_needed')
 
     def test_recent_lapi_pull_does_not_prove_ban(self):

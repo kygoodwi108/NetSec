@@ -2,10 +2,11 @@
 
 ## Capabilities
 
-- A dated NGINX advisory **watchlist** sourced from
-  https://nginx.org/en/security_advisories.html (reviewed 2026-11-21).
-  This is not a continuously updated CVE database. Do not assume a listed CVE
-  applies without a verified package revision and feature configuration.
+- Optional root-managed `/etc/netsec-advisory-watchlist.json` with an
+  `updated` ISO date and `items` list (up to 24 entries with `id`, `component`,
+  `source` HTTPS vendor advisory link, optional `feature` and `impact`).
+  A catalogue older than 30 days or absent does not generate active CVE findings.
+  This is not an automated CVE database or a guarantee of patch status.
 - Read-only operator-supplied inventory in
   `/etc/netsec-software-inventory.json` (max 16 KB). No remote host probing.
 - Canada-first **monitoring** for Nginx inbound HTTP request geography.
