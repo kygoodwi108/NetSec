@@ -25,6 +25,7 @@ import netsec_firewall as FW
 import netsec_host_security as HS
 import netsec_server_health as HEALTH
 import netsec_domain_analysis as DOM
+import netsec_enforcement_health as EH
 import netsec_manual_refresh as NMR
 import netsec_patchmon_intel as PMI
 import netsec_evidence as IE  # NetSec v3.1 incident evidence
@@ -246,6 +247,7 @@ def main():
         telemetry['trusted_ip_context']={'confirmed_friendly_ips':meta.get('trusted_count',0),
              'excluded_friendly_requests_24h':meta.get('friendly_requests24',0)}
         telemetry['history_context']=NI.model_history_context()
+        telemetry['enforcement_health']=EH.public()
         telemetry['crowdsec_enforcement']=status.get('enforcement') or {'state':'unknown'}
         # Read real log records locally, but supply only capped and sanitized evidence.
         # A missing/unreadable log must not prevent the remaining security assessment.

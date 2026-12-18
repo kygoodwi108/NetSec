@@ -70,7 +70,7 @@ systemctl is-active --quiet server-status.service
 systemctl enable --now netsec-auto-update.timer
 # Enable manual actions (including ban worker) but do not synthesize bans.
 if [[ -x /usr/bin/cscli ]];then
- systemctl enable --now netsec-ban-worker.path netsec-alert-export.timer netsec-enforcement-export.timer
+ systemctl enable --now netsec-ban-worker.path netsec-alert-export.timer netsec-enforcement-export.timer netsec-enforcement-health.timer
 else echo 'CrowdSec not installed; manual bans and CrowdSec export units were not enabled.'
 fi
 if [[ -r /etc/netsec-ai.env ]] && ! grep -q 'REPLACE_WITH' /etc/netsec-ai.env; then

@@ -74,6 +74,7 @@ function decorate(){
   for(const tr of rows.querySelectorAll('tr')){
     const ipbtn=tr.querySelector('.hub-ip-button');
     if(!ipbtn)continue;
+    const ip=ipbtn.textContent.trim();
     if(tr.dataset.v13Applied==='1'){
       const existing=tr.querySelector('select.v13-classify'),banButton=tr.querySelector('button.v13-ban');
       if(existing&&document.activeElement!==existing){
@@ -86,7 +87,7 @@ function decorate(){
       }
       continue;
     }
-    const ip=ipbtn.textContent.trim(),cell=tr.children[1];
+    const cell=tr.children[1];
     if(!cell)continue;
     tr.dataset.v13Applied='1';
     const old=cell.querySelector('.hub-pill:not(.flag)');

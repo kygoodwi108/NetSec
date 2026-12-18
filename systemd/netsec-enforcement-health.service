@@ -1,0 +1,10 @@
+[Unit]
+Description=NetSec independent CrowdSec relay and synchronization monitor
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/usr/bin/python3 /opt/server-status/export_enforcement_health.py
+TimeoutStartSec=45
+NoNewPrivileges=true
+PrivateTmp=true

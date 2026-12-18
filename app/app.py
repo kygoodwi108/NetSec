@@ -31,9 +31,11 @@ from urllib.request import Request, urlopen
 from urllib.parse import parse_qs
 import netsec_homepage as KVG
 import netsec_service_checks as SVC
+import netsec_enforcement_health as EH
 import netsec_intel as NI  # NetSec v3 intelligence
 import netsec_connections as NC  # Read-only per-IP response outcomes
-import netsec_request_explorer as RX  # Sanitized per-IP HTTP requests
+import netsec_request_explorer as RX
+import netsec_source_detail as SD  # Sanitized per-IP HTTP requests
 import netsec_source_hub as NSH  # Advisory AI source metadata and full inventory
 import netsec_bans as NB  # Authenticated queue for root ban worker
 import netsec_jimmy_checks as NCHK  # Read-only diagnostics and bouncer denials
@@ -182,6 +184,15 @@ def _services():
 
 
 @lru_cache(maxsize=12000)
+def _jimmy_ip_evidence(ip,window):
+    traffic=RX.cached_explore(_files,_parsed_lines,_parsed_identity,ip,window=window,limit=12)
+    # Bound the lookup by retaining only totals and the latest page of actual records.
+    d=SD.details(traffic['ip'],window,traffic,_load_alerts(),_country(traffic['ip']))
+    d['traffic']['summary']['hours']=d['traffic']['summary']['hours'][-24:]
+    for k in ('firewall_events','host_events','alerts','decisions'):d[k]=d[k][:8]
+    return d
+
+
 def _country(ip):
     """Offline DB-IP Lite country lookup, using a prebuilt SQLite range index."""
     try:
@@ -483,6 +494,7 @@ def snapshot(scope='unknown',allow_stale=False,window='24h'):
     # Keep operator metadata, current enforcement, and new AI reports live.
     focused['intel']=NI.public_metadata(scope,both['all'],both['unknown'])
     focused['enforcement']=NI.read_enforcement()
+    focused['enforcement_health']=EH.public()
     focused['ai']=NMR.ai_report(window)
     focused['scope_note']='Traffic and CrowdSec alerts obey the period. Active enforcement, live risk and service checks remain current signals.'
     return focused
@@ -557,6 +569,9 @@ class Handler(BaseHTTPRequestHandler):
             return NSH_send(self,400,{'error':'Invalid analysis period'})
         if path in ('/api/jimmy/workspace','/api/push/status'):
             return JAPI.get(self,path)
+        if path == '/api/enforcement-health':
+            if not NPA.require(self,write=False):return
+            return JAPI.send(self,200,EH.public())
         if path == '/api/integrations/broken-arrow':
             if not NPA.require(self,write=False):return
             return JAPI.send(self,200,BA.status())
@@ -601,12 +616,22 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 print('NetSec source hub error:',type(exc).__name__,flush=True)
                 return NSH_send(self,503,{'ok':False,'error':'Source inventory temporarily unavailable'})
+        if path == '/api/source-detail':
+            if not NPA.require(self,write=False):return
+            try:
+                query=parse_qs(self.path.partition('?')[2]); ip=query.get('ip',[''])[0]
+                traffic=RX.cached_explore(_files,_parsed_lines,_parsed_identity,ip,window=requested_window,limit=100)
+                return JAPI.send(self,200,{'ok':True,**SD.details(traffic['ip'],requested_window,traffic,_load_alerts(),_country(traffic['ip']))})
+            except (ValueError,TypeError):return JAPI.send(self,400,{'ok':False,'error':'Invalid source query'})
+            except Exception as exc:
+                print('Source details:',type(exc).__name__,flush=True)
+                return JAPI.send(self,503,{'ok':False,'error':'Source evidence temporarily unavailable'})
         if path == '/api/source-requests':
             if not NPA.require(self,write=False):return
             try:
                 query=parse_qs(self.path.partition('?')[2])
                 field=lambda key,default:query.get(key,[default])[0]
-                data=RX.explore(_files,_parsed_lines,_parsed_identity,field('ip',''),window=field('window','24h'),
+                data=RX.cached_explore(_files,_parsed_lines,_parsed_identity,field('ip',''),window=field('window','24h'),
                                 offset=field('offset','0'),limit=field('limit','100'),
                                 status=field('status','all'),search=field('search',''))
                 return NSH_send(self,200,data)
@@ -658,7 +683,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(500)
             mime = 'application/json; charset=utf-8'
         elif path in ('/', '/index.html', '/world.svg', '/manifest.webmanifest',
-                      '/sw.js', '/jimmy-ui.js', '/jimmy-action-plan.js', '/netsec-patchmon-hub.js', '/netsec-firewall-hub.js', '/netsec-host-security-hub.js', '/netsec-server-health.js', '/netsec-overview.js', '/netsec-broken-arrow.js', '/command-centre.css', '/netsec-v13.js', '/mobile-ui.js', '/mobile.css', '/offline.html', '/icon-192.png', '/icon-512.png'):
+                      '/sw.js', '/jimmy-ui.js', '/jimmy-action-plan.js', '/netsec-patchmon-hub.js', '/netsec-firewall-hub.js', '/netsec-host-security-hub.js', '/netsec-server-health.js', '/netsec-overview.js', '/netsec-broken-arrow.js', '/command-centre.css', '/netsec-v13.js', '/netsec-workspace.js', '/mobile-ui.js', '/mobile.css', '/offline.html', '/icon-192.png', '/icon-512.png'):
             name = 'index.html' if path in ('/', '/index.html') else path.lstrip('/')
             with open(os.path.join(DIR, name), 'rb') as f:
                 b = f.read()
@@ -713,8 +738,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path=self.path.partition('?')[0]
+        if path=='/api/source-assessment':
+            if not NPA.require(self,write=True):return
+            try:
+                req=JAPI.read_body(self,limit=1024);ip=req.get('ip','');window=req.get('window','24h')
+                traffic=RX.cached_explore(_files,_parsed_lines,_parsed_identity,ip,window=window,limit=18)
+                return JAPI.send(self,200,{'ok':True,**SD.short_assessment(SD.details(traffic['ip'],window,traffic,_load_alerts(),_country(traffic['ip'])))})
+            except (ValueError,TypeError):return JAPI.send(self,400,{'ok':False,'error':'Invalid source assessment query'})
+            except Exception as exc:
+                print('Source assessment:',type(exc).__name__,flush=True)
+                return JAPI.send(self,503,{'ok':False,'error':'Source assessment temporarily unavailable'})
         if path.startswith('/api/jimmy/') or path.startswith('/api/push/'):
-            return JAPI.post(self,path,status_provider=lambda: snapshot('all',window=parse_qs(self.path.partition('?')[2]).get('window',[NMR.selected_window()])[0]))
+            return JAPI.post(self,path,status_provider=lambda: snapshot('all',window=parse_qs(self.path.partition('?')[2]).get('window',[NMR.selected_window()])[0]),source_provider=_jimmy_ip_evidence)
         if self.path.partition('?')[0]=='/api/ban':
             return NB.trigger(self)
         if self.path.partition('?')[0]=='/api/ai/refresh':

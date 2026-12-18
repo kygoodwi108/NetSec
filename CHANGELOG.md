@@ -1,3 +1,12 @@
+# v1.7.5 — Signal-first investigations and independent defense health
+
+- Click an IP in traffic/security views to open a focused investigation drawer: request trajectory, HTTP outcomes, filtered/paginated request history, host/firewall and CrowdSec evidence, and a short on-demand Jimmy assessment. No tab navigation required.
+- Prioritize source and status tables, collapse secondary reports and technical details, and keep the near-black design consistent.
+- Monitor CrowdSec engine, relay and bouncer synchronization independently of Jimmy, with explicit red/amber/green/unknown health, last pull, transition history, observed failure intervals, and optional independent failure/recovery push.
+- Let the local model choose a bounded evidence lookup (service lifecycle, file index, topology, IP, enforcement or operator advisory catalogue). No shell or arbitrary filesystem access; retain evidence provenance and configured context.
+- Replace the hardcoded dated CVE list with an optional current operator-supplied watchlist. Distinguish historical failures, current availability, and actual proof of enforcement; do not assume an inactive oneshot service failed.
+- Enhance the opt-in Proxmox inventory with service type/result/dependencies, running-LXC unit state and Nginx build/module metadata. Reinstall the host collector separately to enable the expanded fields.
+
 # v1.7.4 — Investigation workspace and neutral dark theme
 
 - Consistent near-black and neutral charcoal desktop/mobile surfaces; semantic severity accents, compact live summaries, expandable reports and historical findings.
