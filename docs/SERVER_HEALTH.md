@@ -31,3 +31,46 @@ Backups are local directory archive inventory only; file mtime is not a successf
 - Compare model evidence with the dashboard; inspect assessment time and model service journal.
 - Test on an isolated staging environment before publishing the stable release. Do not intentionally cause kernel faults or disable production protections.
 - Stop collection using systemctl disable --now netsec-host-health.timer and systemctl stop netsec-host-health.service; remove the guest copy only if desired. Existing security collection remains unaffected.
+
+## v1.7.6 traffic processing and performance
+
+NetSec's dashboard uses a derived SQLite index at
+`/var/lib/server-status/log-index-v176.sqlite` (in the existing statusdash-owned
+state directory). It inherits the storage backing that directory: on Proxmox,
+check `pct config <CTID>` and the storage mapping to confirm it is on the intended
+NVMe. The index is not a separate retention system, and the source log globs
+and bounded active/gzip log views remain authoritative.
+
+- Unchanged log files and immutable archives are reused across restarts.
+- Normal appends parse only new complete records. Rotation, truncation, or a
+  changed same-size file triggers a rebuild; a hashed checkpoint detects common
+  copy-truncate/rewrite cases. No raw log lines, query strings or headers are
+  stored. The index file is private to the service account.
+- Removed log sources are pruned when a shared snapshot is requested.
+- The database is bounded by a 1.5-million-row, 256-file and 512-MiB-page budget.
+  SQLite WAL/shared-memory files can temporarily add disk use. Index errors or
+  capacity limits cause fallback to the original bounded reader and are visible
+  in the diagnostics, not fabricated empty traffic. Existing gzip/active-tail
+  coverage limits remain.
+- All periods and scopes share one snapshot calculation; historical and
+  connection analytics rebuild only when requested (including Jimmy's scheduled
+  requests). CrowdSec, enforcement health, host collectors, live service checks,
+  and containment remain independent of dashboard refreshes.
+
+Server Health shows the process's mean utilization of one logical CPU (not
+container-wide utilization), index hits, append updates, full rebuilds, fallback
+reads, last index error, GeoIP cache, and component timings. CPU totals for shared
+snapshots/connection analytics include any index work performed within them,
+so the component totals must not be added. Counters reset at service restart;
+the index persists. First run is a cold index build and is not representative
+of warm performance.
+
+Inspect the same diagnostics from the Proxmox shell:
+```bash
+pct exec <CTID> -- cat /var/lib/server-status/health-runtime.json
+```
+
+The index is disposable. If corruption persists, stop only the dashboard
+service, move the index and its `-wal` and `-shm` companions aside as a set,
+and start the dashboard again; leave logs and CrowdSec state intact. NetSec
+rebuilds the index on the next status request.

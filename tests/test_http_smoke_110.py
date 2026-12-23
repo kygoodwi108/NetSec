@@ -22,7 +22,8 @@ class HttpSmoke(unittest.TestCase):
             cfg.write_text(json.dumps({'bind':'127.0.0.1','port':port,'access_log_globs':[],
                             'services':[],'crowdsec_alerts_json':'','geoip_db':str(Path(td)/'absent.sqlite')}))
             proc=subprocess.Popen([sys.executable,'-B',str(ROOT/'app/app.py')],
-                   env={**os.environ,'STATUS_CONFIG':str(cfg)},stdout=subprocess.DEVNULL,
+                   env={**os.environ,'STATUS_CONFIG':str(cfg),'NETSEC_LOG_INDEX':str(Path(td)/'index.sqlite'),
+                        'NETSEC_RUNTIME_PATH':str(Path(td)/'health-runtime.json')},stdout=subprocess.DEVNULL,
                    stderr=subprocess.PIPE)
             try:
                 base='http://127.0.0.1:'+str(port)

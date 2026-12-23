@@ -21,6 +21,8 @@ SENSITIVE_PATH = re.compile(
     r'backup\.(?:zip|tar|tar\.gz|tgz)$)', re.I)
 _LOCK = threading.Lock()
 _CACHE = {'at': 0.0, 'stats': None}
+_PERF_LOCK = threading.Lock()
+_PERF = {'rebuilds':0,'last_wall_ms':None,'last_cpu_ms':None,'total_cpu_ms':0.0}
 CACHE_SECONDS = 90
 MAX_IPS = 25000
 MAX_RECORDS = 300000
@@ -121,10 +123,21 @@ def collect(files, lines, parse, now=None):
 def cached_stats(files,lines,parse):
     with _LOCK:
         if _CACHE['stats'] is None or time.monotonic()-_CACHE['at']>=CACHE_SECONDS:
+            started=time.monotonic()
+            cpu=time.thread_time()
             new_stats=collect(files,lines,parse)
+            wall=(time.monotonic()-started)*1000
+            consumed=(time.thread_time()-cpu)*1000
+            with _PERF_LOCK:
+                _PERF.update(rebuilds=_PERF['rebuilds']+1,last_wall_ms=round(wall,2),
+                             last_cpu_ms=round(consumed,2),total_cpu_ms=round(_PERF['total_cpu_ms']+consumed,2))
             new_stats['generated_at']=dt.datetime.now(dt.timezone.utc).isoformat()
             _CACHE.update(stats=new_stats,at=time.monotonic())
         return _CACHE['stats']
+
+
+def performance_stats():
+    with _PERF_LOCK:return dict(_PERF)
 
 
 def snapshot(files, lines, parse, friendly_ips, country, window='24h', scope='all', limit=180):

@@ -1,3 +1,12 @@
+# v1.7.6 — Incremental traffic index and CPU efficiency
+
+- Store sanitized bounded Nginx log records in a persistent SQLite index in NetSec's existing state directory. Reuse immutable files between restarts and parse only complete new lines on normal append; rebuild on rotation, truncation or detected rewrite.
+- Build all four rolling analysis periods and both friendly/unknown scopes from one traversal and disjoint age bands. Preserve the existing per-period and historical coverage semantics.
+- Stop unsolicited dashboard and connection analysis scans; requests trigger single-flight shared snapshots with bounded stale responses. Service/defense monitoring and Jimmy's independent timers remain enabled as configured.
+- Cache offline GeoIP lookups with bounded memory and database replacement detection. Add process CPU, ingestion, snapshot, connection, cache and index diagnostics to Server Health.
+- Keep the derived index bounded (1.5 million records, 256 files and 512 MiB database pages by default); when unavailable or at capacity, retain the original bounded source reads and count fallbacks.
+- No change to firewall rules, CrowdSec decisions, Broken Arrow controllers, authentication or operator configuration. Initial index construction can take longer; normal benefits depend on live log volume and storage.
+
 # v1.7.5 — Signal-first investigations and independent defense health
 
 - Click an IP in traffic/security views to open a focused investigation drawer: request trajectory, HTTP outcomes, filtered/paginated request history, host/firewall and CrowdSec evidence, and a short on-demand Jimmy assessment. No tab navigation required.
