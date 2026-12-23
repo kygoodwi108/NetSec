@@ -12,7 +12,6 @@ import collections
 import html
 import datetime as dt
 import glob
-import heapq
 import gzip
 import hashlib
 import ipaddress
@@ -25,6 +24,7 @@ import threading
 import tempfile
 import time
 from functools import lru_cache
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -47,7 +47,8 @@ import netsec_firewall as FW
 import netsec_host_security as HS
 import netsec_server_health as HEALTH
 import netsec_broken_arrow as BA
-from netsec_log_cache import ParsedLogCache
+from netsec_log_index import PersistentLogIndex
+from netsec_snapshot_analytics import PERIOD_HOURS, RollingTraffic, traffic_fields
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 with open(os.environ.get('STATUS_CONFIG', os.path.join(DIR, 'config.json')), encoding='utf8') as f:
@@ -65,13 +66,22 @@ MAX_API_BYTES = 1_000_000
 LOG_RE = re.compile(r'^(?P<ip>\S+) \S+ \S+ \[(?P<when>[^]]+)\] "(?P<request>[^"]*)" (?P<status>\d{3}) (?P<bytes>\S+) "[^"]*" "[^"]*"')
 PROBE_RE = re.compile(r'(?:/\.env(?:[./?]|$)|/\.git(?:/|$)|/wp-login\.php|/wp-admin(?:/|$)|/phpmyadmin|/cgi-bin/|/\.aws/|/server-status|/actuator(?:/|$)|/vendor/phpunit|/etc/passwd|/boaform|/HNAP1|/\.ssh/|/config\.php|/xmlrpc\.php|/autodiscover/|/\.DS_Store|/api/.*debug)', re.I)
 DATA_LOCK = threading.Lock()
-CACHE = {'at': 0.0, 'value': None, 'generation': 0}
+CACHE = {'at': 0.0, 'value': None, 'periods': {}, 'generation': 0, 'refreshing': False}
 CACHE_SECONDS = 25
 PERF_LOCK = threading.Lock()
 PERF_SAMPLES = collections.deque(maxlen=200)
 MAX_STALE_SECONDS = 120
 REFRESH_LOCK = threading.Lock()
-PARSED_LOGS = ParsedLogCache()
+PARSED_LOGS = PersistentLogIndex(
+    os.environ.get('NETSEC_LOG_INDEX', '/var/lib/server-status/log-index-v176.sqlite'),
+    max_lines=MAX_LINES)
+PROCESS_STARTED = time.monotonic()
+PROCESS_CPU_STARTED = time.process_time()
+COMPONENT_METRICS = {'snapshot_rebuilds':0,'snapshot_fresh_hits':0,'snapshot_stale_hits':0,
+                     'snapshot_last_wall_ms':None,'snapshot_last_cpu_ms':None,
+                     'snapshot_total_cpu_ms':0.0,'snapshot_last_rows':0}
+GEO_LOCK = threading.Lock()
+GEO_SOURCE = {'path':None,'signature':None,'until':0.0}
 CENTROIDS = {}
 try:
     with open(os.path.join(DIR, 'countries.json'), encoding='utf8') as f:
@@ -193,22 +203,45 @@ def _jimmy_ip_evidence(ip,window):
     return d
 
 
-def _country(ip):
-    """Offline DB-IP Lite country lookup, using a prebuilt SQLite range index."""
+def _geo_source():
+    """Refresh the database identity periodically; invalidate all lookups on replacement."""
+    db = str(Path(CFG.get('geoip_db', os.path.join(DIR, 'geoip-country.sqlite3'))).absolute())
+    now = time.monotonic()
+    with GEO_LOCK:
+        if GEO_SOURCE['path']!=db or now>=GEO_SOURCE['until']:
+            try:
+                st=os.stat(db)
+                sig=(st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,st.st_ctime_ns)
+            except OSError:sig=None
+            GEO_SOURCE.update(path=db,signature=sig,until=now+15)
+        return db,GEO_SOURCE['signature']
+
+
+@lru_cache(maxsize=32768)
+def _country_cached(ip,db,signature):
+    if signature is None:return None
     try:
-        address = ipaddress.ip_address(ip)
-        if not address.is_global:
-            return None
-        db = CFG.get('geoip_db', os.path.join(DIR, 'geoip-country.sqlite3'))
-        if not os.path.isfile(db):
-            return None
-        encoded = address.packed.rjust(16, b'\0')
-        with sqlite3.connect('file:' + db + '?mode=ro', uri=True, timeout=2) as conn:
-            row = conn.execute('SELECT end_ip, country FROM ip_ranges WHERE family=? AND start_ip<=? ORDER BY start_ip DESC LIMIT 1',
-                               (address.version, encoded)).fetchone()
-        return row[1].upper() if row and row[0] >= encoded else None
-    except (ValueError, OSError, sqlite3.Error):
+        address=ipaddress.ip_address(ip)
+        if not address.is_global:return None
+        encoded=address.packed.rjust(16,b'\0')
+        with closing(sqlite3.connect(Path(db).as_uri()+'?mode=ro',uri=True,timeout=2)) as conn:
+            row=conn.execute('SELECT end_ip,country FROM ip_ranges WHERE family=? AND start_ip<=? ORDER BY start_ip DESC LIMIT 1',
+                             (address.version,encoded)).fetchone()
+        return row[1].upper() if row and row[0]>=encoded else None
+    except ValueError:
         return None
+
+
+def _country_lookup(ip,db,signature):
+    # Do not cache a transient SQLite/filesystem failure as an unknown country.
+    try:return _country_cached(ip,db,signature)
+    except (OSError,sqlite3.Error):return None
+
+
+def _country(ip):
+    """Cached offline DB-IP lookup; never sends a source IP off the server."""
+    db,signature=_geo_source()
+    return _country_lookup(ip,db,signature)
 
 
 def _risk_traffic(traffic, cs, svc, now):
@@ -266,157 +299,69 @@ def _load_ai_assessment():
     return NMR.ai_report()
 
 
-PERIOD_HOURS = {'1h': 1, '24h': 24, '7d': 168, '14d': 336}
-PERIOD_CACHE = {}
-PERIOD_REFRESHING = set()
-PERIOD_LOCKS = {w: threading.Lock() for w in PERIOD_HOURS}
+def _service_sample():
+    service_monitor = SVC.sample(CFG.get('services', []))
+    homepage=KVG.feed(CFG.get('homepage_status_file'),CFG.get('homepage_max_age_seconds',150)) if CFG.get('homepage_status_file') else None
+    svc,service_source=KVG.select_services(homepage, service_monitor)
+    return svc,service_monitor,homepage,service_source
 
 
-def _make_snapshot(scope='all', window='24h'):
-    if window not in PERIOD_HOURS:
-        raise ValueError('Invalid analysis period')
-    # NetSec v3 intelligence: scope applied to every parsed request and derived graph.
-    now = dt.datetime.now(dt.timezone.utc)
-    start_14 = now - dt.timedelta(days=14)
-    start_24 = now - dt.timedelta(hours=PERIOD_HOURS[window])
-    start_1 = now - dt.timedelta(hours=1)
-    files = _files()
-    friendly_ips = NI.friendly_set()
-    errors = []
-    scanned = 0
-    # Counters kept bounded; raw records stored only for 24h up to limit.
-    codes = collections.Counter()
-    ips = collections.Counter()
-    paths = collections.Counter()
-    methods = collections.Counter()
-    probes_by_ip = collections.Counter()
-    hours = collections.Counter()
-    hours_probe = collections.Counter()
-    hours_5xx = collections.Counter()
-    days = collections.Counter()
-    days_probe = collections.Counter()
-    days_errors = collections.Counter()
-    hourly_probes = collections.Counter()
-    last_hour = collections.Counter()
-    recent = []
-    recent_probes = []
-    sequence=0
-    timeline_total = 0
+def _make_snapshots():
+    """One log traversal builds every period and both operator scopes."""
+    now=dt.datetime.now(dt.timezone.utc)
+    files=_files()
+    PARSED_LOGS.reconcile(files)
+    rolling=RollingTraffic(now,NI.friendly_set())
+    errors=[]
     for path in files:
         try:
-            for row in _parsed_lines(path):
-                if not row or row['when'] < start_14 or row['when'] > now + dt.timedelta(minutes=3):
-                    continue
-                if scope == 'unknown' and row['ip'] in friendly_ips:
-                    continue
-                scanned += 1
-                if window != '24h' and row['when'] < start_24:
-                    continue
-                day_key = row['when'].strftime('%Y-%m-%d')
-                days[day_key] += 1
-                if row['probe_like']:
-                    days_probe[day_key] += 1
-                if row['status'] >= 500:
-                    days_errors[day_key] += 1
-                if row['when'] < start_24:
-                    continue
-                timeline_total += 1
-                hour_key = row['when'].strftime('%Y-%m-%dT%H:00:00+00:00')
-                hours[hour_key] += 1
-                if row['probe_like']:
-                    hours_probe[hour_key] += 1
-                if row['status'] >= 500:
-                    hours_5xx[hour_key] += 1
-                codes[row['status']] += 1
-                ips[row['ip']] += 1
-                paths[row['path']] += 1
-                methods[row['method']] += 1
-                if row['probe_like']:
-                    probes_by_ip[row['ip']] += 1
-                if row['when'] >= start_1:
-                    last_hour['requests'] += 1
-                    if row['probe_like']:
-                        last_hour['probe_like_requests'] += 1
-                        hourly_probes[row['ip']] += 1
-                    if row['status'] >= 500:
-                        last_hour['http_5xx'] += 1
-                # Limit array size even on high volume; newest across all files later.
-                row_out = {'time': _iso(row['when']), 'ip': row['ip'], 'method': row['method'],
-                           'path': row['path'], 'status': row['status'], 'probe_like': row['probe_like']}
-                sequence+=1
-                item=(row_out['time'],sequence,row_out)
-                if len(recent)<120:heapq.heappush(recent,item)
-                elif item[:2]>recent[0][:2]:heapq.heapreplace(recent,item)
-                if row['probe_like']:
-                    if len(recent_probes)<80:heapq.heappush(recent_probes,item)
-                    elif item[:2]>recent_probes[0][:2]:heapq.heapreplace(recent_probes,item)
-        except (OSError, EOFError) as e:
+            for row in _parsed_lines(path):rolling.add(row)
+        except (OSError,EOFError,ValueError) as e:
             errors.append(f'{os.path.basename(path)}: {type(e).__name__}')
-    recent=[item[2] for item in sorted(recent,reverse=True)]
-    recent_probes=[item[2] for item in sorted(recent_probes,reverse=True)]
-    last_hour['probe_source_count'] = len(hourly_probes)
-    hs = []
-    for h in reversed(range(2 if window == '1h' else 24)):
-        key = (now.replace(minute=0, second=0, microsecond=0) - dt.timedelta(hours=h)).strftime('%Y-%m-%dT%H:00:00+00:00')
-        hs.append({'time': key, 'requests': hours[key], 'probes': hours_probe[key], 'errors': hours_5xx[key]})
-    ds = []
-    for i in reversed(range(PERIOD_HOURS[window]//24+1 if window in ('7d','14d') else 14)):
-        key = (now - dt.timedelta(days=i)).strftime('%Y-%m-%d')
-        ds.append({'date': key, 'requests': days[key], 'probes': days_probe[key], 'errors': days_errors[key]})
-    # Country counts are geolocated locally. No visitor IP is sent to an external service.
-    geo_db = CFG.get('geoip_db', os.path.join(DIR, 'geoip-country.sqlite3'))
-    by_country = collections.Counter()
-    mapped_req = 0
-    for ip, count in ips.most_common(3000):
-        country = _country(ip)
-        if country:
-            by_country[country] += count
-            mapped_req += count
-    cs = _load_alerts()
-    def in_period(alert):
-        try:
-            stamp=dt.datetime.fromisoformat(str(alert.get('time','')).replace('Z','+00:00'))
-            return start_24 <= stamp <= now
-        except (TypeError, ValueError):
-            return False
-    cs={**cs,'alerts':[x for x in cs.get('alerts',[]) if in_period(x)]}
-    # Generic checks are the default. A legacy homepage file is optional and
-    # never required for new deployments. If a legacy feed is stale or broken,
-    # use the configured direct checks instead of fabricating a service failure.
-    service_monitor = SVC.sample(CFG.get('services', []))
-    homepage = KVG.feed(CFG.get('homepage_status_file'), CFG.get('homepage_max_age_seconds', 150)) if CFG.get('homepage_status_file') else None
-    svc, service_source = KVG.select_services(homepage, service_monitor)
-    geo_rows = []
-    for code, count in by_country.most_common(35):
-        c = CENTROIDS.get(code)
-        if c:
-            geo_rows.append({'code': code, 'country': c['name'], 'lat': c['lat'], 'lon': c['lon'], 'requests': count})
-    traffic = {
-        'log_files_found': len(files), 'log_files_readable': len(files) - len(errors), 'log_errors': errors,
-        'period': 'Past '+window+', within available bounded log tails.', 'window': window, 'window_start': _iso(start_24),
-        'requests': timeline_total, 'unique_ips': len(ips),
-        'http_401': codes[401], 'http_403': codes[403], 'http_404': codes[404],
-        'http_5xx': sum(n for k, n in codes.items() if k >= 500),
-        'probe_like_requests': sum(probes_by_ip.values()),
-        'status_codes': [{'status': k, 'count': v} for k, v in codes.most_common(16)],
-        'top_ips': [{'ip': ip, 'requests': n} for ip, n in ips.most_common(15)],
-        'top_paths': [{'path': p, 'requests': n} for p, n in paths.most_common(20)],
-        'probe_sources': [{'ip': ip, 'requests': n} for ip, n in probes_by_ip.most_common(15)],
-        'methods': [{'method': m, 'count': n} for m, n in methods.most_common(10)],
-        'recent_requests': recent[:120], 'recent_probes': recent_probes[:80],
-        'hourly': hs, 'daily': ds, 'last_hour': dict(last_hour),
-        'bytes_note': 'Bandwidth not estimated; response sizes may exclude TLS/overhead',
-        'note': 'Scan paths are heuristic indicators. HTTP 401/403/404 alone do not prove malicious behaviour.'
-    }
-    geo = {'enabled': os.path.isfile(geo_db), 'database': 'DB-IP Country Lite, offline' if os.path.isfile(geo_db) else 'Not installed',
-           'countries': geo_rows, 'mapped_requests': mapped_req, 'total_requests': timeline_total,
-           'scope': 'Approximate country of network IP, not the visitor\'s physical location. Private IPs excluded.',
-           'attribution': 'IP geolocation by DB-IP.com (CC BY 4.0)'}
-    return {'generated_at': _iso(now), 'version': installed_version(), 'host': str(CFG.get('display_name', 'Home Server'))[:100],
-            'traffic': traffic, 'geo': geo, 'risk': _risk_traffic(traffic, cs, svc, now),
-            'services': svc, 'homepage': homepage, 'service_monitor': service_monitor,
-            'service_source': service_source, 'crowdsec': cs, 'ai': _load_ai_assessment(),
-            'scope': 'Nginx HTTP(S) logs plus optional exported CrowdSec; optional authenticated host firewall/SSH integration; not comprehensive firewall or VPN audit data.'}
+    geo_db,geo_signature=_geo_source()
+    raw_alerts=_load_alerts()
+    svc,service_monitor,homepage,service_source=_service_sample()
+    ai=_load_ai_assessment()
+    common={'version': installed_version()}
+    host=str(CFG.get('display_name','Home Server'))[:100]
+    results={window:{} for window in PERIOD_HOURS}
+    for scope,window,band,hour,daily in rolling.aggregate():
+        cutoff=now-dt.timedelta(hours=PERIOD_HOURS[window])
+        traffic={
+            'log_files_found':len(files),'log_files_readable':len(files)-len(errors),'log_errors':errors,
+            'period':'Past '+window+', within available bounded log tails.',
+            'window':window,'window_start':_iso(cutoff),
+            **traffic_fields(band,hour,daily,now,window),
+            'bytes_note':'Bandwidth not estimated; response sizes may exclude TLS/overhead',
+            'note':'Scan paths are heuristic indicators. HTTP 401/403/404 alone do not prove malicious behaviour.'
+        }
+        by_country=collections.Counter()
+        mapped_req=0
+        for ip,count in band.ips.most_common(3000):
+            country=_country_lookup(ip,geo_db,geo_signature)
+            if country:
+                by_country[country]+=count
+                mapped_req+=count
+        geo_rows=[]
+        for code,count in by_country.most_common(35):
+            c=CENTROIDS.get(code)
+            if c:geo_rows.append({'code':code,'country':c['name'],'lat':c['lat'],'lon':c['lon'],'requests':count})
+        geo={'enabled':geo_signature is not None,'database':'DB-IP Country Lite, offline' if geo_signature is not None else 'Not installed',
+             'countries':geo_rows,'mapped_requests':mapped_req,'total_requests':band.total,
+             'scope':"Approximate country of network IP, not the visitor's physical location. Private IPs excluded.",
+             'attribution':'IP geolocation by DB-IP.com (CC BY 4.0)'}
+        def in_period(alert):
+            try:
+                stamp=dt.datetime.fromisoformat(str(alert.get('time','')).replace('Z','+00:00'))
+                return cutoff<=stamp<=now
+            except (TypeError,ValueError):return False
+        cs={**raw_alerts,'alerts':[x for x in raw_alerts.get('alerts',[]) if in_period(x)]}
+        results[window][scope]={'generated_at':_iso(now),**common,'host':host,
+            'traffic':traffic,'geo':geo,'risk':_risk_traffic(traffic,cs,svc,now),
+            'services':svc,'homepage':homepage,'service_monitor':service_monitor,
+            'service_source': service_source,'crowdsec':cs,'ai':ai,
+            'scope':'Nginx HTTP(S) logs plus optional exported CrowdSec; optional authenticated host firewall/SSH integration; not comprehensive firewall or VPN audit data.'}
+    return results,rolling.sequence
 
 
 def installed_version():
@@ -432,83 +377,81 @@ def installed_version():
 
 
 def refresh_snapshot():
-    """Single-flight calculation outside the short reader lock."""
+    """Single-flight generation, shared by every window and both scopes."""
     with REFRESH_LOCK:
         with DATA_LOCK:
-            if CACHE['value'] is not None and time.monotonic()-CACHE['at']<CACHE_SECONDS:
+            if CACHE['periods'] and time.monotonic()-CACHE['at']<CACHE_SECONDS:
                 return
             generation=CACHE['generation']
-        all_data=_make_snapshot('all')
-        unknown_data=_make_snapshot('unknown')
-        with DATA_LOCK:
-            # Do not publish a calculation that raced an operator label change.
-            if CACHE['generation']==generation:
-                CACHE.update(value={'all':all_data,'unknown':unknown_data},at=time.monotonic())
-
-
-def refresh_period(window):
-    """Compute a selected-period snapshot once, without blocking readers of another period."""
-    with PERIOD_LOCKS[window]:
-        with DATA_LOCK:
-            generation=CACHE['generation']
-            hit=PERIOD_CACHE.get(window)
-            if hit and hit[0]==generation and time.monotonic()-hit[1]<CACHE_SECONDS:return
-        both={scope:_make_snapshot(scope,window) for scope in ('all','unknown')}
+        started=time.monotonic()
+        cpu=time.thread_time()
+        periods,rows=_make_snapshots()
+        elapsed=(time.monotonic()-started)*1000
+        consumed=(time.thread_time()-cpu)*1000
+        with PERF_LOCK:
+            COMPONENT_METRICS['snapshot_rebuilds']+=1
+            COMPONENT_METRICS['snapshot_last_rows']=rows
+            COMPONENT_METRICS['snapshot_last_wall_ms']=round(elapsed,2)
+            COMPONENT_METRICS['snapshot_last_cpu_ms']=round(consumed,2)
+            COMPONENT_METRICS['snapshot_total_cpu_ms']+=consumed
         with DATA_LOCK:
             if CACHE['generation']==generation:
-                PERIOD_CACHE[window]=(generation,time.monotonic(),both)
+                CACHE.update(value=periods['24h'],periods=periods,at=time.monotonic())
 
-def _background_period(window):
-    try:refresh_period(window)
-    except Exception as exc:print('NetSec period refresh:',type(exc).__name__,flush=True)
+
+def _background_refresh():
+    try:refresh_snapshot()
+    except Exception as exc:print('NetSec requested refresh:',type(exc).__name__,flush=True)
     finally:
-        with DATA_LOCK:PERIOD_REFRESHING.discard(window)
+        with DATA_LOCK:CACHE['refreshing']=False
+
 
 def snapshot(scope='unknown',allow_stale=False,window='24h'):
     if window not in PERIOD_HOURS:raise ValueError('Invalid analysis period')
     if scope not in ('unknown','all'):scope='unknown'
-    if window != '24h':
-        while True:
-            with DATA_LOCK:
-                generation=CACHE['generation']
-                hit=PERIOD_CACHE.get(window)
-                age=time.monotonic()-hit[1] if hit and hit[0]==generation else float('inf')
-                usable=age<CACHE_SECONDS or (allow_stale and age<MAX_STALE_SECONDS)
-                if usable and age>=CACHE_SECONDS and window not in PERIOD_REFRESHING:
-                    PERIOD_REFRESHING.add(window)
-                    threading.Thread(target=_background_period,args=(window,),daemon=True).start()
-                if usable:
-                    both=hit[2];break
-            refresh_period(window)
-    else:
-        while True:
-            with DATA_LOCK:
-                both=CACHE['value']
-                age=time.monotonic()-CACHE['at']
+    while True:
+        with DATA_LOCK:
+            both=CACHE['periods'].get(window)
+            age=time.monotonic()-CACHE['at']
             if both is not None and (age<CACHE_SECONDS or (allow_stale and age<MAX_STALE_SECONDS)):
+                stale=age>=CACHE_SECONDS
+                if stale and not CACHE['refreshing']:
+                    CACHE['refreshing']=True
+                    threading.Thread(target=_background_refresh,name='netsec-requested-refresh',daemon=True).start()
                 break
-            refresh_snapshot()
+        refresh_snapshot()
+    with PERF_LOCK:COMPONENT_METRICS['snapshot_stale_hits' if stale else 'snapshot_fresh_hits']+=1
     focused=dict(both[scope])
-    focused['cache_state']='fresh' if age<CACHE_SECONDS else 'refreshing'
+    focused['cache_state']='refreshing' if stale else 'fresh'
     focused['cache_age_seconds']=round(age,1)
-    # Keep operator metadata, current enforcement, and new AI reports live.
+    # Keep current independent enforcement and reports live even on cached history.
     focused['intel']=NI.public_metadata(scope,both['all'],both['unknown'])
     focused['enforcement']=NI.read_enforcement()
     focused['enforcement_health']=EH.public()
     focused['ai']=NMR.ai_report(window)
-    focused['scope_note']='Traffic and CrowdSec alerts obey the period. Active enforcement, live risk and service checks remain current signals.'
+    focused['scope_note']='Traffic, CrowdSec alerts and risk reflect the generated sample and period. Active enforcement and independent health feeds remain live.'
     return focused
 
 
 def health_runtime():
     with DATA_LOCK:
-        data={'snapshot_age_seconds':round(time.monotonic()-CACHE['at'],1) if CACHE['value'] is not None else None}
-        cached=(CACHE['value'] or {}).get('all') or {}
-        services=[{'name':str(v.get('name',''))[:100],'status':v.get('status'),'latency_ms':v.get('latency_ms')} for v in (cached.get('services') or [])[:80]]
-        cs=cached.get('crowdsec') or {}
+        data={'snapshot_age_seconds':round(time.monotonic()-CACHE['at'],1) if CACHE['periods'] else None}
+        data['snapshot_refreshing']=CACHE['refreshing']
+    # Health monitoring stays live even while historical dashboard analytics are idle.
+    svc,_,_,_=_service_sample()
+    services=[{'name':str(v.get('name',''))[:100],'status':v.get('status'),'latency_ms':v.get('latency_ms')} for v in svc[:80]]
+    cs=_load_alerts()
     data['parsed_cache']=PARSED_LOGS.stats()
+    geo=_country_cached.cache_info()
+    data['geoip_cache']={'hits':geo.hits,'misses':geo.misses,'entries':geo.currsize,'max_entries':geo.maxsize}
+    data['connection_analytics']=NC.performance_stats()
     with PERF_LOCK:
         samples=list(PERF_SAMPLES)
+        data['snapshot_performance']=dict(COMPONENT_METRICS)
+    uptime=max(time.monotonic()-PROCESS_STARTED,0.001)
+    cpu=time.process_time()-PROCESS_CPU_STARTED
+    data['dashboard_process']={'uptime_seconds':round(uptime,1),'cpu_seconds':round(cpu,2),
+                               'average_one_core_percent':round(100*cpu/uptime,2)}
     data['status_api_samples']=len(samples)
     data['status_api_p95_ms']=round(sorted(samples)[max(0,(95*len(samples)+99)//100-1)],1) if samples else None
     data['time']=int(time.time())
@@ -522,9 +465,10 @@ def health_runtime():
                       'alert_sample_count':len(cs.get('alerts') or [])}
     return data,services
 
+
 def export_health_runtime():
     data,_=health_runtime()
-    path=HEALTH.RUNTIME_PATH
+    path=Path(os.environ.get('NETSEC_RUNTIME_PATH',str(HEALTH.RUNTIME_PATH)))
     fd,tmp=tempfile.mkstemp(dir=path.parent,prefix='.health-runtime-')
     try:
         with os.fdopen(fd,'w') as f:json.dump(data,f,separators=(',',':'))
@@ -532,21 +476,13 @@ def export_health_runtime():
     finally:
         if os.path.exists(tmp):os.unlink(tmp)
 
-def warm_snapshots():
-    """Warm server-side snapshots independently of browser navigation."""
-    health_at=0
+def health_worker():
+    """Export lightweight live health only; history is computed on demand."""
     while True:
-        try:
-            refresh_snapshot()
-            selected=NMR.selected_window()
-            if selected!='24h':refresh_period(selected)
-            NC.cached_stats(_files,_parsed_lines,_parsed_identity)
-            if time.monotonic()-health_at>=60:
-                health_at=time.monotonic()
-                export_health_runtime()
+        try:export_health_runtime()
         except Exception as exc:
-            print('NetSec background refresh:',type(exc).__name__,flush=True)
-        time.sleep(5)
+            print('NetSec health export:',type(exc).__name__,flush=True)
+        time.sleep(60)
 
 
 def NSH_send(handler, status, payload):
@@ -766,7 +702,7 @@ class Handler(BaseHTTPRequestHandler):
             label=body.get('label',''); note=body.get('note','')
             result=NI.set_label(ip,status,label,note)
             with DATA_LOCK:
-                CACHE.update(value=None,at=0,generation=CACHE['generation']+1)
+                CACHE.update(value=None,periods={},at=0,generation=CACHE['generation']+1)
             result_body=json.dumps({'ok':True,'ip':NI.canonical_ip(ip),'metadata':result}).encode('utf8')
             self.send_response(200)
         except (ValueError,TypeError,UnicodeError,OSError) as e:
@@ -787,7 +723,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == '__main__':
     print(f'NetSec dashboard on {HOST}:{PORT}', flush=True)
     server=ThreadingHTTPServer((HOST, PORT), Handler)
-    threading.Thread(target=warm_snapshots,name='netsec-cache-warm',daemon=True).start()
+    threading.Thread(target=health_worker,name='netsec-health',daemon=True).start()
     server.serve_forever()
 
 # X-NetSec-Admin-Token v3.2 build precondition

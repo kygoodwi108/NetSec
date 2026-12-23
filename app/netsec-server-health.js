@@ -151,9 +151,15 @@ function render(d){
  kv(np,[['UFW active',fw.active],['UFW logging',fw.logging],['Defaults',fw.defaults?Object.entries(fw.defaults).map(([k,v])=>k+': '+v).join(' / '):'—'],['WireGuard routes',s.vpn?.wireguard_route_count],['VPN leak test',s.vpn?.leak_test],['Host security feed',d.host_security?.state],['Firewall event feed',d.firewall_events?.state]]);
  table(np,['Destination','Action','Direction','Source'],(fw.rules||[]).map(x=>[x.to,x.action,x.direction,x.from]));
  if(d.firewall_events?.counts)kv(np,Object.entries(d.firewall_events.counts));
- const pp=panel('NetSec performance','Process-local counters reset on restart. P95 covers status API computation/serialization only, not browser rendering.','services');
- const cache=rt.parsed_cache||{};
- kv(pp,[['Dashboard sample age (s)',rt.snapshot_age_seconds],['Parsed cache hits',cache.hits],['Parsed cache misses',cache.misses],['Cached rows',cache.cached_rows],['Cached files',cache.cached_files],['Status API samples',rt.status_api_samples],['Status API p95 (ms)',rt.status_api_p95_ms],['CrowdSec enforcement feed',rt.crowdsec?.enforcement_state],['CrowdSec decision sample',rt.crowdsec?.decision_sample_count],['CrowdSec alert sample',rt.crowdsec?.alert_sample_count]]);
+ const pp=panel('NetSec performance','Historical analytics are demand-driven. CPU times measure the dashboard process, not all container services.','services');
+ const cache=rt.parsed_cache||{},snap=rt.snapshot_performance||{},geo=rt.geoip_cache||{},conn=rt.connection_analytics||{},proc=rt.dashboard_process||{};
+ kv(pp,[['Dashboard sample age (s)',rt.snapshot_age_seconds],['Dashboard mean CPU (one core %)',proc.average_one_core_percent],['Status API p95 (ms)',rt.status_api_p95_ms],['Indexed records',cache.cached_rows],['Indexed files',cache.cached_files],['Unchanged-file hits',cache.hits],['Append-only updates',cache.incremental_updates],['Full file rebuilds',cache.misses],['Fallback reads',cache.fallback_reads],['Index MiB',numeric(cache.database_bytes)?(cache.database_bytes/1048576).toFixed(1):null],['Last index error',cache.last_error]]);
+ table(pp,['Component','Runs / misses','Last CPU ms','Total CPU ms'],[
+  ['Log ingestion',cache.ingestion_runs,cache.last_ingestion_cpu_ms,cache.ingestion_cpu_ms],
+  ['Shared snapshots',snap.snapshot_rebuilds,snap.snapshot_last_cpu_ms,snap.snapshot_total_cpu_ms],
+  ['Connection analytics',conn.rebuilds,conn.last_cpu_ms,conn.total_cpu_ms],
+  ['GeoIP lookups',geo.misses,null,null]]);
+ kv(pp,[['GeoIP cache hits',geo.hits],['Snapshot cache hits',snap.snapshot_fresh_hits],['Snapshot stale responses',snap.snapshot_stale_hits],['Last snapshot rows',snap.snapshot_last_rows],['CrowdSec enforcement feed',rt.crowdsec?.enforcement_state],['CrowdSec decision sample',rt.crowdsec?.decision_sample_count],['CrowdSec alert sample',rt.crowdsec?.alert_sample_count]]);
  const ep=panel('Incident and configuration history','Bounded event records retained across reboot; grouped faults can represent one incident.','investigate');
  table(ep,['UTC time','Event'],(d.events||[]).slice(-60).reverse().map(x=>[ts(x.time),x.kind.replaceAll('_',' ')+(x.device?' · '+x.device:'')]));
  table(ep,['UTC time','Configuration','Before','After'],(d.changes||[]).slice(-30).reverse().map(x=>[ts(x.time),x.field==='boot'?'Reboot / boot ID':x.field,Array.isArray(x.before)?x.before.join(', '):x.field==='boot'?'Previous boot':x.before,Array.isArray(x.after)?x.after.join(', '):x.field==='boot'?'New boot':x.after]));
