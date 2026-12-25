@@ -75,6 +75,11 @@ function render(d){
  for(const [label,value] of [['Guests online',Array.isArray(gs)?gs.filter(g=>g.status==='running').length+' / '+gs.length:'—'],['Available memory',kib(m.MemAvailable)],['Host uptime',sec(f.uptime_s)],['Kernel taint',fmt(f.taint)]]){
   const card=el('div',null,'health-metric');card.append(el('small',label),el('strong',value));cards.append(card);}
  status.append(cards);
+ const taint=d.kernel_taint;
+ if(taint?.flags?.length){
+  const flags=taint.flags.map(x=>x.flag+' '+x.meaning).join(' · ');
+  status.append(el('p','Kernel flags: '+flags,'subtle tiny'),el('p',taint.meaning,'subtle tiny'));
+ }
  if(!valid)status.append(el('p','Host telemetry unavailable or stale. Check the Proxmox netsec-host-health.timer and collector service; any retained values below are historical.','health-alert'));
  if(valid&&d.coverage?.cpu_pct!=='ready')status.append(el('p','CPU utilization requires valid consecutive samples on the same boot; check the collector if it remains unavailable.','subtle tiny'));
  if(d.findings?.length){for(const x of d.findings){const line=el('div',null,'health-finding');labelState(line,x.level);line.append(el('p',x.message));status.append(line);}}
@@ -82,6 +87,7 @@ function render(d){
  const a=d.analyst||{},ap=panel('Jimmy / Infrastructure assessment','Advisory analysis; deterministic readiness remains authoritative.','jimmy');
  if(a.summary){
   const stale=Date.now()/1000-(a.time||0)>4500;
+  if(a.severity_basis==='deterministic_host_readiness')ap.append(el('p','Host readiness: '+String(a.severity||'unknown').toUpperCase()+' · Jimmy advisory: '+String(a.model_severity||'unknown').toUpperCase(),'subtle tiny'));
   ap.append(el('p',(stale?'STALE | ':'')+'Reviewed '+ts(a.time)+' | Evidence '+ts(a.source_time),'subtle tiny'),el('p',a.summary));
   for(const [label,items] of [['Observations',a.observations],['Recommended actions',a.recommended_actions]]){
    if(!Array.isArray(items)||!items.length)continue;ap.append(el('h4',label));const list=el('ul');for(const x of items)list.append(el('li',x));ap.append(list);}
@@ -129,10 +135,19 @@ function render(d){
   const c=card(diskGrid,fmt(x.device)+' · '+fmt(x.model),gb(x.bytes),state);
   if(warning)labelState(c,state==='stale'?'stale':x.critical_warning?'red':'amber',state==='stale'?'HISTORICAL SMART ALERT':'SMART ATTRIBUTE ALERT');
   if(x.smart_note)c.append(el('p',x.smart_note,'subtle tiny'));
-  kv(c,[['Temperature',degrees(x.temp_c)],['Media errors',x.media_errors],['Pending sectors',x.ata_197]]);
+  kv(c,[['Temperature',degrees(x.temp_c)],['Media errors (lifetime)',x.media_errors],['Pending sectors',x.ata_197]]);
   meter(c,'Reported wear',x.percentage_used,100,pct(x.percentage_used));
   const details=disclosure(c,'disk-'+x.device,'SMART details');
-  kv(details,[['SMART status',x.smart_state],['Reallocated sectors',x.ata_5],['Uncorrectable errors',x.ata_198],['SATA CRC errors',x.ata_199],['Command timeout raw',x.ata_188],['Unsafe shutdowns',x.unsafe_shutdowns],['ATA port',x.ata_port],['SMART command exit status',x.smart_exit_status],['Diagnostic note',x.smart_note]]);
+  const counters=(d.disk_counters||[]).find(z=>z.device===x.device);
+  if(counters&&Object.keys(counters.lifetime_totals||{}).length){
+   const delta=counters.observed_increases||{},labels={unsafe_shutdowns:'Unsafe shutdowns',num_err_log_entries:'NVMe error-log entries',media_errors:'Media errors',ata_199:'CRC errors',ata_5:'Reallocated sectors'};
+   if(counters.comparison_state==='compared'){
+    const changes=Object.entries(delta).map(([k,v])=>(labels[k]||k)+' +'+v).join(' · ');
+    details.append(el('p',(changes||'No increase among comparable counters')+' | '+ts(counters.interval_start)+' → '+ts(counters.interval_end),'subtle tiny'));
+    if(counters.reset_or_unavailable?.length)details.append(el('p','Some counters could not be compared.','subtle tiny'));
+   }else details.append(el('p','Counter trend unavailable ('+String(counters.comparison_state).replaceAll('_',' ')+'); lifetime totals only.','subtle tiny'));
+  }
+  kv(details,[['SMART status',x.smart_state],['Reallocated sectors',x.ata_5],['Uncorrectable errors',x.ata_198],['SATA CRC errors (lifetime)',x.ata_199],['Command timeout raw',x.ata_188],['Unsafe shutdowns (lifetime)',x.unsafe_shutdowns],['NVMe error-log entries (lifetime)',x.num_err_log_entries],['ATA port',x.ata_port],['SMART command exit status',x.smart_exit_status],['Diagnostic note',x.smart_note]]);
  }
  if(!s.disks?.length)sp.append(el('p','No drive inventory available.','subtle'));
  const lv=disclosure(sp,'lvm','Logical volumes and thin pools');

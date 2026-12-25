@@ -1,5 +1,9 @@
 # NetSec — Network Security & Infrastructure Intelligence
 
+## v1.7.8 Containment clarity and calibrated infrastructure evidence
+
+Clear live/inactive containment, current advisory and historical decision indicators; deterministic kernel-taint flags and verified cumulative disk-counter comparisons. Upgrade the optional host health collector separately to enable new trends. Jimmy advisory severity remains visible, separate from host readiness. See [Server Health](docs/SERVER_HEALTH.md) and [Broken Arrow](docs/BROKEN_ARROW.md).
+
 ## v1.7.7 Production-safe validation and index reliability
 
 Patch release for the v1.7.6 incremental-log-index update. The automatic release checks no longer depend on the production enforcement notification state, and SQLite connection cleanup and indexed reads are improved. CI validates Python 3.11 and 3.13. See [CHANGELOG](CHANGELOG.md) for details. No host collector upgrade is required for this patch.

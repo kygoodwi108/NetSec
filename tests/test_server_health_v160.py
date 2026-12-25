@@ -26,6 +26,42 @@ class Health(unittest.TestCase):
         self.assertEqual(self.sample()['severity'],'unknown')
     def test_external_modules_only(self):
         self.assertEqual(self.sample()['severity'],'green')
+    def test_taint_decoder_and_real_faults(self):
+        d=self.sample()
+        flags=d['kernel_taint']
+        self.assertEqual(flags['state'],'module_provenance')
+        self.assertEqual([x['flag'] for x in flags['flags']],['P','O','E'])
+        self.assertIn('no force-load',flags['meaning'])
+        self.assertEqual(H.for_model(d)['kernel_taint'],flags)
+        self.d['fast']['taint']=12289|2
+        self.assertEqual(self.sample()['severity'],'amber')
+        self.d['fast']['taint']=12289|128
+        self.assertEqual(self.sample()['severity'],'red')
+        self.d['fast']['taint']=12289|512
+        self.assertEqual(self.sample()['severity'],'red')
+        self.assertEqual(H.decode_taint(None)['state'],'unavailable')
+        self.assertEqual(H.decode_taint(1<<25)['unknown_bits'],1<<25)
+    def test_nvme_lifetime_vs_new_counts_and_legacy_export(self):
+        disk={'device':'nvme0n1','smart_state':'passed','unsafe_shutdowns':88,'num_err_log_entries':1}
+        self.d['slow']['disks']=[disk]
+        old=self.sample();self.assertEqual(old['severity'],'green')
+        self.assertEqual(old['disk_counters'][0]['comparison_state'],'unavailable')
+        model=H.for_model(old)
+        self.assertNotIn('unsafe_shutdowns',model['disks'][0])
+        self.assertEqual(model['disk_counters'][0]['lifetime_totals']['unsafe_shutdowns'],88)
+        disk['counter_comparison']={'state':'compared','sample_time':self.now,'previous_sample_time':self.now-900,
+                                    'deltas':{'unsafe_shutdowns':0,'num_err_log_entries':1}}
+        out=self.sample()
+        self.assertEqual(out['severity'],'amber')
+        self.assertEqual(out['disk_counters'][0]['observed_increases'],{'num_err_log_entries':1})
+        self.assertIn('disk_counter_increase',[x['code'] for x in out['findings']])
+        disk['counter_comparison']['deltas']['num_err_log_entries']=0
+        self.assertEqual(self.sample()['severity'],'green')
+        self.d['generated_at']-=241
+        self.assertEqual(self.sample()['disk_counters'][0]['comparison_state'],'stale')
+    def test_nvme_critical_failure_remains_red(self):
+        self.d['slow']['disks']=[{'device':'nvme0n1','smart_state':'passed','critical_warning':1,'unsafe_shutdowns':88}]
+        self.assertEqual(self.sample()['severity'],'red')
     def test_taint_and_historical(self):
         self.d['fast']['taint']=12929
         self.assertEqual(self.sample()['severity'],'red')

@@ -42,3 +42,7 @@ This removes only the dedicated containment tables, records restoration and retu
 
 ## UI
 The overview and Defense pages display timestamped host controller status; Jimmy shows individual domain outputs and final synthesis. Unknown and stale do not mean unlocked. The guest has no code reset or restore endpoint.
+
+### v1.7.8 status presentation
+
+The LXC shows the host's live (or last-known stale) latch, operating mode, reported rule status, and last host-evaluated request timestamp/decision separately. The current guest-supplied Jimmy request is advisory and expires after 300 seconds; unknown/expired request state is not proof of safety. A historical simulation decision can remain in the host status for days and does not imply a fresh trigger. The configured coverage description applies only when containment is actually applied, and loading rule tables is not an end-to-end isolation test. No host controller upgrade or recovery operation is needed for this display change.
