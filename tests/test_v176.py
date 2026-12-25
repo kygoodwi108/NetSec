@@ -1,4 +1,5 @@
 """Regression tests for demand-driven, incremental sanitized traffic analysis."""
+from contextlib import closing
 import datetime as dt
 import gzip
 import importlib.util
@@ -98,6 +99,18 @@ class IncrementalIndex(unittest.TestCase):
         self.assertEqual(self.read(),['/a','/b'])
         self.assertEqual(len(self.calls),calls)
 
+    def test_one_connection_and_stable_reader_during_reconcile(self):
+        self.log.write_text('a\nb\nc\n')
+        with patch.object(self.cache,'_connect',wraps=self.cache._connect) as connect:
+            reader=self.cache.read(self.log,self.lines,self.parse)
+            self.assertEqual(next(reader)['path'],'/a')
+            self.assertEqual(connect.call_count,1)
+            # A concurrent reconcile may discard derived rows, but the open
+            # WAL reader must retain the generation it began reading.
+            self.cache.reconcile([])
+            self.assertEqual([r['path'] for r in reader],['/b','/c'])
+        self.assertEqual(self.read(),['/a','/b','/c'])
+
     def test_unavailable_index_falls_back_to_original_source(self):
         self.cache=PersistentLogIndex(self.root/'missing'/'index.sqlite')
         self.log.write_text('a\n')
@@ -169,7 +182,7 @@ class DashboardIntegration(unittest.TestCase):
                 spec=importlib.util.spec_from_file_location('netsec_geo_v176',ROOT/'app/app.py')
                 app=importlib.util.module_from_spec(spec);spec.loader.exec_module(app)
             def write(db,country):
-                with sqlite3.connect(db) as conn:
+                with closing(sqlite3.connect(db)) as conn, conn:
                     conn.execute('CREATE TABLE ip_ranges(family,start_ip,end_ip,country)')
                     addr=b'\0'*12+b'\x08\x08\x08\x08'
                     conn.execute('INSERT INTO ip_ranges VALUES(?,?,?,?)',(4,addr,addr,country))

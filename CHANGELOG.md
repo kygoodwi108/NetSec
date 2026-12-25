@@ -1,3 +1,11 @@
+# v1.7.7 — Production-safe validation and index reliability
+
+- Isolate Jimmy notification tests from the live enforcement-health export during unattended updates. Retain the release test gate; cover independent defense failure/recovery, suppression, and delivery retry.
+- Close GeoIP test fixture database handles explicitly (Python 3.13 warnings); close Jimmy workspace connections even when schema setup fails.
+- Reuse the synchronized log-index connection for the WAL read snapshot instead of opening a second connection per source. Fall back to the bounded source reader only before any indexed rows have been emitted.
+- Validate releases on Python 3.11 and 3.13. Preserve v1.7.6 indexing, scope and history behavior; no change to access controls, firewall rules, CrowdSec decisions, or stored operator data.
+- Existing v1.7.5 installations can update directly to v1.7.7 via the verified auto-updater; no manual host collector reinstall is required for this patch.
+
 # v1.7.6 — Incremental traffic index and CPU efficiency
 
 - Store sanitized bounded Nginx log records in a persistent SQLite index in NetSec's existing state directory. Reuse immutable files between restarts and parse only complete new lines on normal append; rebuild on rotation, truncation or detected rewrite.

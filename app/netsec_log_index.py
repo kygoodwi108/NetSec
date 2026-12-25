@@ -196,30 +196,38 @@ class PersistentLogIndex:
 
     def read(self, path, lines, parse):
         path = os.fspath(path)
-        # Complete sync before yielding anything so a fallback cannot duplicate
-        # a partially emitted file. Readers have separate WAL snapshots.
+        # Use the same connection to sync and begin a read while holding the
+        # lock. A WAL cursor retains that snapshot even if another caller
+        # reconciles files while we yield, and avoids a second connection for
+        # each source on every analysis pass.
+        db = None
+        emitted = False
         try:
-            with self.lock, closing(self._connect()) as db:
-                self._sync(db,path,lines,parse)
             with self.lock:
                 db = self._connect()
+                self._sync(db,path,lines,parse)
+                cursor = db.execute(
+                    'SELECT stamp,ip,method,target,status,probe,bytes FROM rows WHERE source=? ORDER BY seq',(path,))
+            for stamp,ip,method,target,status,probe,nbytes in cursor:
+                row = None if stamp is None else {
+                    'when':dt.datetime.fromisoformat(stamp),'ip':ip,'method':method,
+                    'path':target,'status':status,'probe_like':bool(probe),'bytes':nbytes}
+                emitted = True
+                yield row
         except (OSError, sqlite3.Error, EOFError, ValueError) as exc:
+            # Never emit a full raw-source fallback after yielding indexed
+            # rows, as this would duplicate requests in the aggregates.
+            if emitted:
+                raise OSError('Log index read failed') from exc
             with self.lock:
                 self.metrics['fallback_reads'] += 1
                 self.metrics['last_error'] = type(exc).__name__
-            yield from (parse(raw) for raw in lines(path))
+        else:
             return
-        with closing(db):
-            try:
-                for stamp,ip,method,target,status,probe,nbytes in db.execute(
-                        'SELECT stamp,ip,method,target,status,probe,bytes FROM rows WHERE source=? ORDER BY seq',(path,)):
-                    if stamp is None:
-                        yield None
-                    else:
-                        yield {'when':dt.datetime.fromisoformat(stamp),'ip':ip,'method':method,
-                               'path':target,'status':status,'probe_like':bool(probe),'bytes':nbytes}
-            except (sqlite3.Error, ValueError) as exc:
-                raise OSError('Log index read failed') from exc
+        finally:
+            if db is not None:
+                db.close()
+        yield from (parse(raw) for raw in lines(path))
 
     def reconcile(self, paths):
         """Forget derived rows for absent/rotated-away sources, never source data."""

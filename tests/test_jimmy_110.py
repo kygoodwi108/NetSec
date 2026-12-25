@@ -36,6 +36,11 @@ class Jimmy(unittest.TestCase):
         self.saved_db=STORE.DB
         STORE.DB=Path(self.tmp.name)/'state'/'jimmy.sqlite3'
         self.addCleanup(lambda: setattr(STORE,'DB',self.saved_db))
+        # The updater runs this suite on live installations. Independent defense
+        # polling must never read the production enforcement-health export.
+        self.enforcement_path=Path(self.tmp.name)/'enforcement-health.json'
+        guard=patch.object(PUSH.EH,'PATH',self.enforcement_path)
+        guard.start();self.addCleanup(guard.stop)
 
     def test_operator_feedback_sent_as_context_not_calibration(self):
         import netsec_risk_v384 as r
@@ -119,6 +124,58 @@ class Jimmy(unittest.TestCase):
             payload=send.call_args[0][0]
             self.assertNotIn('22 genuine',json.dumps(payload))
             self.assertNotIn('192.168',json.dumps(payload))
+
+    def test_independent_enforcement_push_without_jimmy_report(self):
+        now=STORE.now()
+        def write(level,at,kind):
+            stamp=at.isoformat()
+            self.enforcement_path.write_text(json.dumps({
+                'schema':1,'current':{'level':level,'observed_at':stamp,'since':stamp},
+                'history':[{'at':stamp,'kind':kind,'level':level}]}))
+        with patch.object(PUSH,'REPORT',Path(self.tmp.name)/'absent.json'), \
+             patch.object(PUSH,'config',return_value={'origin':'https://test.example','public_key':'abc'}), \
+             patch.object(PUSH,'deliver',return_value=(1,0)) as send:
+            write('red',now,'state')
+            self.assertEqual(PUSH.poll(),'no_report')
+            self.assertEqual(PUSH.poll(),'no_report')
+            self.assertEqual(send.call_count,1)
+            self.assertIn('synchronization failed',send.call_args[0][0]['title'])
+            write('green',now+dt.timedelta(seconds=1),'recovered')
+            self.assertEqual(PUSH.poll(),'no_report')
+            self.assertEqual(PUSH.poll(),'no_report')
+            self.assertEqual(send.call_count,2)
+            self.assertIn('synchronization recovered',send.call_args[0][0]['title'])
+            # A stale export must not trigger a fresh alert.
+            write('red',now-dt.timedelta(minutes=5),'state')
+            self.assertEqual(PUSH.poll(),'no_report')
+            self.assertEqual(send.call_count,2)
+
+    def test_enforcement_push_respects_quiet_and_retries_failed_delivery(self):
+        now=STORE.stamp()
+        self.enforcement_path.write_text(json.dumps({'schema':1,
+            'current':{'level':'red','observed_at':now,'since':now},
+            'history':[{'at':now,'kind':'state','level':'red'}]}))
+        with patch.object(PUSH,'config',return_value={'origin':'https://test.example','public_key':'abc'}), \
+             patch.object(PUSH,'deliver',side_effect=[(0,1),(1,0)]) as send:
+            STORE.put_kv('quiet_until',(STORE.now()+dt.timedelta(hours=1)).isoformat())
+            PUSH.poll_enforcement()
+            send.assert_not_called()
+            STORE.put_kv('quiet_until','')
+            PUSH.poll_enforcement()
+            self.assertIsNone(STORE.get_kv('enforcement_notification_event'))
+            PUSH.poll_enforcement()
+            PUSH.poll_enforcement()
+            self.assertEqual(send.call_count,2)
+
+    def test_workspace_connection_closed_on_setup_error(self):
+        import sqlite3
+        with patch.object(STORE.sqlite3,'connect') as connect:
+            connection=connect.return_value
+            connection.execute.side_effect=sqlite3.OperationalError('test setup failure')
+            with self.assertRaises(sqlite3.OperationalError):
+                with STORE.db():
+                    self.fail('Failed setup must not enter transaction')
+            connection.close.assert_called_once_with()
 
     def test_push_does_not_use_model_red_alone(self):
         sample=report()

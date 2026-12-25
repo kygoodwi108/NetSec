@@ -1,4 +1,10 @@
-# NetSec v1.7.0 — BROKEN ARROW / Domain Intelligence
+# NetSec — Network Security & Infrastructure Intelligence
+
+## v1.7.7 Production-safe validation and index reliability
+
+Patch release for the v1.7.6 incremental-log-index update. The automatic release checks no longer depend on the production enforcement notification state, and SQLite connection cleanup and indexed reads are improved. CI validates Python 3.11 and 3.13. See [CHANGELOG](CHANGELOG.md) for details. No host collector upgrade is required for this patch.
+
+## v1.7.0 BROKEN ARROW / Domain Intelligence
 
 ## v1.6.0 Infrastructure Intelligence and Operational Overview
 

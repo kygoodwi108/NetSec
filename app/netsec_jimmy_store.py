@@ -33,26 +33,26 @@ def report_id(report):
 def db():
     DB.parent.mkdir(mode=0o750,parents=True,exist_ok=True)
     conn=sqlite3.connect(str(DB),timeout=10)
-    conn.execute('PRAGMA busy_timeout=10000')
-    conn.execute('PRAGMA journal_mode=WAL')
-    conn.executescript('''
-    CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY,created_at TEXT NOT NULL,body TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, report_id TEXT NOT NULL,
-      role TEXT NOT NULL,content TEXT NOT NULL,created_at TEXT NOT NULL,
-      FOREIGN KEY(report_id) REFERENCES reports(id));
-    CREATE INDEX IF NOT EXISTS msg_report ON messages(report_id,id);
-    CREATE TABLE IF NOT EXISTS feedback(id INTEGER PRIMARY KEY AUTOINCREMENT, report_id TEXT NOT NULL,
-      action TEXT NOT NULL,ip TEXT,note TEXT NOT NULL,author TEXT NOT NULL,
-      created_at TEXT NOT NULL,expires_at TEXT,origin TEXT NOT NULL DEFAULT 'operator');
-    CREATE INDEX IF NOT EXISTS feedback_expiry ON feedback(expires_at,created_at);
-    CREATE TABLE IF NOT EXISTS subscriptions(id TEXT PRIMARY KEY,endpoint TEXT NOT NULL,
-      p256dh TEXT NOT NULL,auth TEXT NOT NULL,created_at TEXT NOT NULL,last_success TEXT);
-    CREATE TABLE IF NOT EXISTS incidents(id TEXT PRIMARY KEY,fingerprint TEXT NOT NULL,
-      report_id TEXT NOT NULL,created_at TEXT NOT NULL,ack_at TEXT,notified_at TEXT,
-      escalated_at TEXT,last_error TEXT);
-    CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY,value TEXT NOT NULL);
-    ''')
     try:
+        conn.execute('PRAGMA busy_timeout=10000')
+        conn.execute('PRAGMA journal_mode=WAL')
+        conn.executescript('''
+        CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY,created_at TEXT NOT NULL,body TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, report_id TEXT NOT NULL,
+          role TEXT NOT NULL,content TEXT NOT NULL,created_at TEXT NOT NULL,
+          FOREIGN KEY(report_id) REFERENCES reports(id));
+        CREATE INDEX IF NOT EXISTS msg_report ON messages(report_id,id);
+        CREATE TABLE IF NOT EXISTS feedback(id INTEGER PRIMARY KEY AUTOINCREMENT, report_id TEXT NOT NULL,
+          action TEXT NOT NULL,ip TEXT,note TEXT NOT NULL,author TEXT NOT NULL,
+          created_at TEXT NOT NULL,expires_at TEXT,origin TEXT NOT NULL DEFAULT 'operator');
+        CREATE INDEX IF NOT EXISTS feedback_expiry ON feedback(expires_at,created_at);
+        CREATE TABLE IF NOT EXISTS subscriptions(id TEXT PRIMARY KEY,endpoint TEXT NOT NULL,
+          p256dh TEXT NOT NULL,auth TEXT NOT NULL,created_at TEXT NOT NULL,last_success TEXT);
+        CREATE TABLE IF NOT EXISTS incidents(id TEXT PRIMARY KEY,fingerprint TEXT NOT NULL,
+          report_id TEXT NOT NULL,created_at TEXT NOT NULL,ack_at TEXT,notified_at TEXT,
+          escalated_at TEXT,last_error TEXT);
+        CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+        ''')
         with conn:
             yield conn
     finally:
