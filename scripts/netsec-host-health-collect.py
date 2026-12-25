@@ -15,6 +15,8 @@ import time
 
 STATE=Path('/var/lib/netsec-host-health')
 CAP=1024*1024
+COLLECTOR_REVISION=3
+CUMULATIVE_COUNTERS=('unsafe_shutdowns','num_err_log_entries','media_errors','ata_199','ata_5')
 SAFE=re.compile(r'^[A-Za-z0-9_.:+ /()-]{1,100}$')
 FAULT=re.compile(r'Oops:|BUG:|general protection fault|Hardware Error|NVRM: Xid|I/O error|nvme.*(?:reset|timeout)|ata\d+(?:\.\d+)?:.*(?:failed command|hard resetting link|soft resetting link|exception.*frozen)|ext4_multi_mount_protect|soft lockup|hard lockup|Out of memory|WARNING:.*(?:kernel/|at )',re.I)
 
@@ -148,6 +150,11 @@ def disks():
             if not isinstance(a.get('smart_status'),dict):row['smart_note']='No SMART health verdict returned; check drive/controller support and smartctl exit status.'
         else:row['smart_note']='SMART command unavailable, timed out or returned invalid JSON.'
         if isinstance(a,dict) and isinstance(a.get('smart_status'),dict):
+            # Compare the same physical drive only. Identity stays in the
+            # root-owned host baseline; it is never exported to the LXC.
+            serial=a.get('serial_number')
+            if isinstance(serial,str) and serial.strip() and len(serial)<=256:
+                row['_identity']=hashlib.sha256((str(row.get('model'))+'\0'+str(row.get('bytes'))+'\0'+serial.strip()).encode()).hexdigest()
             row['smart_state']='passed' if a['smart_status'].get('passed') is True else 'failed' if a['smart_status'].get('passed') is False else 'unavailable'
             row['temp_c']=num((a.get('temperature') or {}).get('current'))
             n=a.get('nvme_smart_health_information_log') or {}
@@ -159,6 +166,42 @@ def disks():
                     row['ata_'+str(attr['id'])]=num((attr.get('raw') or {}).get('value'))
         result.append(row)
     return result
+
+def counter_int(value):
+    return int(value) if type(value) in (int,float) and 0<=value<1e15 and int(value)==value else None
+
+def disk_counter_comparison(rows,prior,now,before):
+    if rows is None:return None
+    # Previous sample must have a private identity, unique on both sides,
+    # and a bounded interval. No inference from device name alone.
+    previous=[x for x in (prior or []) if isinstance(x,dict)]
+    interval=now-before if type(before) is int else None
+    for row in rows:
+        identity=row.get('_identity')
+        matches=[x for x in previous if identity and x.get('_identity')==identity]
+        unique=identity and sum(x.get('_identity')==identity for x in rows)==1 and len(matches)==1
+        totals={k:counter_int(row.get(k)) for k in CUMULATIVE_COUNTERS if counter_int(row.get(k)) is not None}
+        if not totals:continue
+        out={'state':'identity_unavailable' if not identity else 'baseline',
+             'sample_time':now,'previous_sample_time':None,'deltas':{},'reset_or_unavailable':[]}
+        if unique and interval is not None and 0<interval<=1800:
+            old=matches[0];out.update(state='compared',previous_sample_time=before)
+            for k,total in totals.items():
+                earlier=counter_int(old.get(k))
+                if earlier is None or total<earlier:out['reset_or_unavailable'].append(k)
+                else:out['deltas'][k]=total-earlier
+            if not out['deltas']:out['state']='baseline'
+        elif unique:out['state']='gap'
+        row['counter_comparison']=out
+    return rows
+
+def public_export(state):
+    """Keep private drive fingerprints entirely on the Proxmox host."""
+    slow=dict(state.get('slow') or {})
+    if isinstance(slow.get('disks'),list):
+        slow['disks']=[{k:v for k,v in disk.items() if k!='_identity'} for disk in slow['disks']]
+    return {**state,'slow':slow}
+
 
 def volumes():
     a=jrun('lvs','--reportformat','json','--units','b','--nosuffix','-o','vg_name,lv_name,lv_size,data_percent,metadata_percent,lv_attr')
@@ -331,9 +374,10 @@ def collect(previous,now,node):
         later=cpu_ticks()
         fast['cpu_pct']=cpu_usage(ticks,later)
         ticks=later or ticks
-    slow=previous.get('slow',{})
-    if not slow or now-slow.get('time',0)>=900 or previous.get('fast',{}).get('boot')!=boot or previous.get('collector_revision')!=2:
-        slow={'time':now,'hardware':hardware(),'disks':disks(),'lvm':volumes(),'zfs':zfs(),
+    slow=previous.get('slow') or {}
+    if not slow or now-slow.get('time',0)>=900 or previous.get('fast',{}).get('boot')!=boot or previous.get('collector_revision')!=COLLECTOR_REVISION:
+        new_disks=disk_counter_comparison(disks(),slow.get('disks'),now,slow.get('time'))
+        slow={'time':now,'hardware':hardware(),'disks':new_disks,'lvm':volumes(),'zfs':zfs(),
               'backup':backup_inventory(),'firewall':firewall(),'vpn':vpn(),'tasks':task_state(node),'services':services()}
     history=previous.get('history',[])
     events=previous.get('events',[])
@@ -353,10 +397,10 @@ def collect(previous,now,node):
         if key in baseline and baseline[key]!=val:
             changes.append({'time':now,'field':key,'before':baseline[key],'after':val})
         baseline[key]=val
-    if not history or now-history[-1]['time']>=900 or previous.get('collector_revision')!=2:
+    if not history or now-history[-1]['time']>=900 or previous.get('collector_revision')!=COLLECTOR_REVISION:
         sample['temperatures']=temperature_sample({**fast,'sample_time':now},slow)
         history.append(sample)
-    return {'schema':1,'collector_revision':2,'generated_at':now,'fast':fast,'slow':slow,
+    return {'schema':1,'collector_revision':COLLECTOR_REVISION,'generated_at':now,'fast':fast,'slow':slow,
             'history':history[-288:], 'events':events,'changes':changes[-60:],'baseline':baseline,'cpu_ticks':ticks}
 
 def main():
@@ -368,7 +412,7 @@ def main():
     save(STATE/'latest.json',state)
     def pct(*args):subprocess.run(['/usr/sbin/pct',*args],check=True,timeout=45)
     with tempfile.TemporaryDirectory(prefix='netsec-health-',dir='/run') as temp:
-        file=Path(temp)/'health.json';save(file,state)
+        file=Path(temp)/'health.json';save(file,public_export(state))
         dest='/etc/netsec-health'
         pct('exec',ctid,'--','install','-d','-o','root','-g','statusdash','-m','0750',dest)
         pct('push',ctid,str(file),dest+'/.incoming.json','--perms','0600')

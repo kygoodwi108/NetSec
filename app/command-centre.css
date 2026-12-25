@@ -154,3 +154,5 @@ h1{font-size:28px;letter-spacing:-.035em}.eyebrow,.hub-kicker{letter-spacing:.08
 .ns-health-fold>.health-section{margin:0;border:0;background:transparent}
 .ns-health-fold>.health-section>h3{display:none}
 @media(max-width:720px){.ns-drawer{width:100vw;padding:15px 12px 24px}.ns-source-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.ns-source-kpi strong{font-size:17px}.ns-enforcement{gap:6px;padding:11px}.ns-enforcement-main{flex-basis:100%}.ns-history-body{position:fixed;top:20vh;left:4vw;right:4vw;width:92vw;max-height:65vh;overflow:auto}.ns-disclosure>.panel,.ns-disclosure>section,.ns-disclosure>.grid{margin:6px;padding:8px}.ns-drawer-filters input{min-width:95px}}
+
+.ba-status-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin:8px 0}.ba-status-grid>div{min-width:0;padding:8px 0;border-bottom:1px solid var(--edge)}.ba-status-grid dt{color:var(--muted);font-size:11px;margin-bottom:4px}.ba-status-grid dd{margin:0;font-weight:600;overflow-wrap:anywhere}.ba-banner.ba-unknown{border-left-color:var(--amber)}@media(max-width:650px){.ba-status-grid{grid-template-columns:1fr}}

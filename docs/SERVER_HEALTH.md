@@ -74,3 +74,11 @@ The index is disposable. If corruption persists, stop only the dashboard
 service, move the index and its `-wal` and `-shm` companions aside as a set,
 and start the dashboard again; leave logs and CrowdSec state intact. NetSec
 rebuilds the index on the next status request.
+
+## v1.7.8 deterministic readiness and disk comparison
+
+Kernel taint is decoded by bit rather than treated as a generic failure. For example, 12289 sets P (proprietary), O (out-of-tree) and E (unsigned); it does not set F (forced loading) or fault/warning flags. Module identity and provenance require separate evidence. Current fault flags or severe events remain red; other review-worthy flags can be amber. Host readiness severity stays independent of Jimmy's advisory severity. See [Linux kernel taint documentation](https://docs.kernel.org/admin-guide/tainted-kernels.html).
+
+NVMe unsafe-shutdown, error-log and media-error counts, plus ATA CRC and reallocation raw counts, are cumulative. An unsupported or first sample does not establish when errors occurred. Collector revision 3 retains private drive identity on the host only and compares unique matching drives over adjacent samples no more than 30 minutes apart. Only monotonic increases are reported as observed changes within that interval; resets, missing counters, replacements and gaps are not treated as zero. Old collectors continue to show lifetime totals with unknown timing. Critical SMART status is still red, and recorded media or pending errors remain findings.
+
+After updating the LXC, use the verified versioned release source on the host and run the existing reviewed setup: `bash scripts/setup-host-health.sh CTID`. This is the read-only exporter, not the containment controller. The first new sample establishes identity/baselines; the next slow sample approximately 15 minutes later can establish a trend. No host firewall, disk settings, or guest configuration are altered.

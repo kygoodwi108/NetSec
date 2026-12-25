@@ -12,11 +12,11 @@ OUT=Path('/var/lib/server-status/ai')
 MAX_INPUT=12000
 INSTRUCTIONS={
  'defense':'Assess observed defenses, SSH and firewall events. Distinguish attempted traffic, actual blocks, and verified compromise.',
- 'infrastructure':'Assess host hardware, kernel, guests, storage and backup readiness. Hardware faults alone are not evidence of intrusion.',
- 'services':'Assess availability, application errors, patch coverage and NetSec performance. An outage or pending update alone is not a breach.',
+ 'infrastructure':'Assess infrastructure using supplied deterministic readiness findings and decoded kernel flags. P/O/E module flags alone are not forced loads or faults. Use disk lifetime totals only as historical counts; only comparable sample increases establish observed change. No trend means unknown timing, not zero change. A running guest with a backup lock may be doing routine maintenance; never recommend unlocking without verifying task completion. Hardware faults alone are not intrusion.',
+ 'services':'Assess availability, application errors, patch coverage and NetSec performance. An outage or pending update alone is not a breach. Do not infer CVE IDs or patch applicability unless supplied evidence identifies the advisory and affected inventory.',
  'intelligence':'Assess traffic patterns and source observations, not identity or attribution. Labels and IP geography are not proof.',
  'investigations':'Assess host event correlation and independently observed evidence, separate facts from hypotheses and missing coverage.',
- 'command':'Synthesize only the five supplied domain outcomes. Identify priorities and dependencies, conflicting evidence and missing coverage. Request BROKEN ARROW only for a suspected ongoing breach needing independently verified containment, never mere scans, outages or hardware faults.'
+ 'command':'Synthesize only the five supplied domain outcomes. Identify priorities and dependencies, conflicting evidence and missing coverage. Treat deterministic infrastructure severity as authoritative for host readiness; model_severity is an advisory hypothesis, not verified escalation. Request BROKEN ARROW only for a suspected ongoing breach needing independently verified containment, never mere scans, outages or hardware faults.'
 }
 
 def clip(v,depth=0):
@@ -42,7 +42,7 @@ def partition(t,e):
     rt=h.get('netsec_runtime') or {}
     return {
       'defense':{k:t.get(k) for k in ('generated_at','firewall_intelligence','crowdsec','crowdsec_enforcement','enforcement_health','verification_results','security_intelligence')},
-      'infrastructure':{k:h.get(k) for k in ('state','severity','generated_at','coverage','findings','memory','cpu_pct','cpu','kernel','taint','dimms','gpu','thermals','guests','disks','thin_pools','backup','events','changes','limitations')},
+      'infrastructure':{k:h.get(k) for k in ('state','severity','generated_at','coverage','findings','kernel_taint','disk_counters','memory','cpu_pct','cpu','kernel','taint','dimms','gpu','thermals','guests','disks','thin_pools','backup','events','changes','limitations')},
       'services':{'checks':t.get('health_checks'),'verified_service_health':e.get('service_health'),'recent_backend_errors':e.get('recent_backend_errors'),'patchmon':t.get('patchmon'),'runtime':rt,'recent_timer_errors':e.get('recent_crowdsec_timer_errors'),'recent_activity_available':e.get('recent_activity_available'),'last_seen_by_class':e.get('last_seen_by_class'),'inventory':t.get('investigation_inventory')},
       'intelligence':{k:t.get(k) for k in ('generated_at','scope','requests_24h','unique_ips_24h','probes_24h','http_401_24h','http_403_24h','hourly','top_ips','geo_countries','trusted_ip_context','history_context')},
       'investigations':{k:t.get(k) for k in ('generated_at','host_security','incident_evidence','evidence_brief','operator_feedback','investigation_inventory')}
@@ -101,8 +101,16 @@ def cycle(t,e,base,key,model,write,call=request,clock=time.time):
         at=int(clock())
         try:report=ask(name,groups[name],base,key,model,call)
         except Exception as exc:report={'state':'unavailable','severity':'unknown','summary':'Domain analysis unavailable: '+failure_label(exc),'confidence':'low','observations':[],'recommended_actions':[]}
-        if name=='infrastructure' and (t.get('server_health') or {}).get('state') not in ('ready','partial'):
-            report.update(severity='unknown',confidence='low',summary='Current host telemetry unavailable; '+report['summary'][:280])
+        if name=='infrastructure':
+            h=t.get('server_health') or {}
+            # Preserve model concerns, but do not allow an advisory to replace
+            # deterministic host readiness. Unavailable coverage stays unknown.
+            report['model_severity']=report['severity']
+            if h.get('state') not in ('ready','partial'):
+                report.update(severity='unknown',confidence='low',summary='Current host telemetry unavailable; '+report['summary'][:280])
+            else:
+                report['severity']=h['severity'] if h.get('severity') in ('green','amber','red','unknown') else 'unknown'
+            report['severity_basis']='deterministic_host_readiness'
         if name=='defense' and not t.get('log_files_readable') and (t.get('firewall_intelligence') or {}).get('state') not in ('ready','partial'):
             report.update(severity='unknown',confidence='low')
         report.update(time=int(clock()),started_at=at,source_time=t.get('generated_at'),cycle_id=cycle_id,window=window)
@@ -111,7 +119,7 @@ def cycle(t,e,base,key,model,write,call=request,clock=time.time):
         if name=='infrastructure':
             write(OUT/'health-latest.json',{**report,'source_time':(t.get('server_health') or {}).get('generated_at')})
     # No raw telemetry, no previous conversations, no cross-domain context growth.
-    summary={name:{k:r.get(k) for k in ('state','severity','summary','observations','recommended_actions','confidence','time')} for name,r in result['domains'].items()}
+    summary={name:{k:r.get(k) for k in ('state','severity','model_severity','severity_basis','summary','observations','recommended_actions','confidence','time')} for name,r in result['domains'].items()}
     try:command=ask('command',{'analysis_period':window,'period_start':t.get('window_start'),'domain_outcomes':summary},base,key,model,call)
     except Exception as exc:command={'state':'unavailable','severity':'unknown','summary':'Command synthesis unavailable: '+failure_label(exc),'observations':[],'recommended_actions':[],'confidence':'low','containment_requested':False}
     if any(r['state']!='ready' or r['severity']=='unknown' for r in result['domains'].values()) and command['severity']=='green':

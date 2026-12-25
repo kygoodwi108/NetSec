@@ -1,3 +1,11 @@
+# v1.7.8 — Containment clarity and calibrated infrastructure evidence
+
+- Separate live host latch/mode, rule verification, fresh guest advisory, and last host-evaluated request age/decision. Stale host telemetry is explicitly last-known; conflicting latch/rule state requires verification. No host containment code or actuation gates changed.
+- Decode Linux kernel taint bits deterministically; module provenance (P/O/E) does not imply a force load or fault. Preserve actual fault/warning severity. Jimmy's infrastructure severity is deterministic host readiness; model severity remains a separately labeled advisory.
+- Label drive lifetime counters and missing comparison coverage. Optional host health collector revision 3 compares bounded consecutive same-drive samples, detects counter resets, and exposes increments without exporting private drive fingerprints. Critical SMART failures and existing media/pending errors still produce findings.
+- Distinguish ordinary running-guest backup locks from failed tasks, require verified advisory applicability, and keep hardware faults separate from intrusion. Add regression and mobile/desktop browser checks.
+- Container auto-update provides the status/assessment changes immediately. Run the reviewed host health setup separately for new disk comparisons (initial baseline, subsequent slow sample about 15 minutes later); existing exports remain supported. No Broken Arrow host update or arming is needed.
+
 # v1.7.7 — Production-safe validation and index reliability
 
 - Isolate Jimmy notification tests from the live enforcement-health export during unattended updates. Retain the release test gate; cover independent defense failure/recovery, suppression, and delivery retry.
